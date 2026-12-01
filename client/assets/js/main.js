@@ -9,6 +9,191 @@
 (function() {
   "use strict";
 
+  const toranoStyle = document.createElement("link");
+  toranoStyle.rel = "stylesheet";
+  toranoStyle.href = "assets/css/torano.css";
+  document.head.append(toranoStyle);
+
+  function rebuildToranoShell() {
+    const file = location.pathname.split("/").pop() || "index.html";
+    const oldHeader = document.querySelector("#header");
+    const oldFooter = document.querySelector("#footer");
+    if (oldHeader) oldHeader.remove();
+    if (oldFooter) oldFooter.remove();
+
+    const promo = document.createElement("div");
+    promo.className = "torano-promo";
+    promo.innerHTML = "<span>Freeship mọi đơn hàng</span><span>Ưu đãi độc quyền</span><span>Đổi hàng trong 30 ngày</span>";
+    const header = document.createElement("header");
+    header.className = "torano-header";
+    header.id = "header";
+    header.innerHTML = `
+      <div class="torano-header-main">
+        <a class="torano-logo" href="index.html">CLOTHING SHOP<small>THỜI TRANG</small></a>
+        <form class="torano-search" action="search-results.html" method="get">
+          <input type="text" name="q" maxlength="120" placeholder="Bạn đang tìm gì..." aria-label="Tìm kiếm sản phẩm">
+          <button type="submit" aria-label="Tìm kiếm">⌕</button>
+        </form>
+        <div class="torano-actions">
+          <a class="client-guest-actions" href="login-register.html">Đăng nhập</a>
+          <a href="account.html" class="account-link">Tài khoản</a>
+          <a href="cart.html" class="torano-cart">Giỏ hàng <b class="badge">0</b></a>
+        </div>
+      </div>
+      <nav class="torano-nav" aria-label="Menu chính">
+        <div class="torano-nav-inner">
+          <a href="index.html" data-nav="index.html">Trang chủ</a>
+          <a href="products.html" data-nav="products.html">Sản phẩm</a>
+        </div>
+      </nav>`;
+    document.body.prepend(header);
+    document.body.prepend(promo);
+    document.querySelectorAll(`.torano-nav [data-nav="${file}"]`).forEach((link) => link.classList.add("active"));
+
+    const main = document.querySelector("main");
+    if (main) {
+      main.className = "torano-main";
+    }
+
+    if (file === "index.html" || file === "") {
+      if (main) {
+        main.innerHTML = `
+          <section class="torano-hero">
+            <div class="torano-hero-copy">
+              <span>Bộ sưu tập mới</span>
+              <h1>Phong cách<br>đích thực</h1>
+              <p>Thời trang nam hiện đại, chất liệu thoải mái và form dáng tinh tế cho từng khoảnh khắc.</p>
+              <a href="products.html">Khám phá ngay</a>
+            </div>
+            <div class="torano-hero-art">CLOTHING<br>SHOP</div>
+          </section>
+          <section id="customer-vouchers" hidden>
+            <div class="torano-section">
+              <div class="torano-section-head"><h2>Voucher dành cho bạn</h2></div>
+              <div class="client-voucher-list" data-voucher-list></div>
+            </div>
+          </section>
+          <section class="torano-section" id="category-cards">
+            <div class="torano-section-head"><h2>Danh mục nổi bật</h2><a href="category.html">Xem tất cả</a></div>
+            <div class="torano-category-grid" id="torano-categories"></div>
+          </section>
+          <section class="torano-section" id="product-list">
+            <div class="torano-section-head"><h2>Sản phẩm nổi bật</h2><a href="products.html">Xem tất cả</a></div>
+            <div class="torano-product-grid">
+              ${Array.from({length:8}, (_,i) => `
+                <article class="product-card" data-fallback-card="${i}">
+                  <div class="product-image"><img alt="Sản phẩm" hidden></div>
+                  <div class="product-info"><h5><a href="products.html">Sản phẩm đang cập nhật</a></h5><p class="price">Đang cập nhật</p></div>
+                </article>`).join("")}
+            </div>
+          </section>`;
+      }
+      const categoryHost = document.querySelector("#torano-categories");
+      if (categoryHost) {
+        fetch("/api/products/categories")
+          .then((r) => r.ok ? r.json() : Promise.reject())
+          .then((body) => {
+            const data = body?.data || body || [];
+            categoryHost.innerHTML = (data.length ? data.slice(0, 10) : [
+              {id:"", categoryName:"Áo nam"}, {id:"", categoryName:"Quần nam"},
+              {id:"", categoryName:"Áo khoác"}, {id:"", categoryName:"Phụ kiện"},
+              {id:"", categoryName:"Bộ sưu tập"}
+            ]).map((c) => `<a href="${c.id ? "category.html?categoryId="+encodeURIComponent(c.id) : "products.html"}">${c.categoryName}</a>`).join("");
+          })
+          .catch(() => {
+            categoryHost.innerHTML = ["Áo nam","Quần nam","Áo khoác","Phụ kiện","Bộ sưu tập"].map((name) => `<a href="products.html">${name}</a>`).join("");
+          });
+      }
+    }
+
+    if (["products.html","category.html","search-results.html"].includes(file) && main) {
+      const title = file === "search-results.html" ? "Tìm kiếm" : file === "category.html" ? "Danh mục" : "Sản phẩm";
+      main.innerHTML = `
+        <div class="torano-listing">
+          <div class="torano-listing-head">
+            <h1 id="torano-page-title">${title}</h1>
+            <nav aria-label="Đường dẫn"><a href="index.html">Trang chủ</a> / <span class="current">${title}</span></nav>
+          </div>
+          <div class="torano-listing-layout">
+            <aside class="torano-catalog-sidebar" id="category-header">
+              <h3>Bộ lọc</h3>
+            </aside>
+            <section id="category-product-list">
+              <div class="container">
+                <div class="row client-product-host">
+                  ${Array.from({length:15}, (_,i) => `
+                    <article class="product-box" data-template-card="${i}">
+                      <div class="product-thumb"><img alt="Sản phẩm" hidden></div>
+                      <div class="product-content"><h3 class="product-title"><a href="products.html">Sản phẩm đang cập nhật</a></h3><div class="product-price">Đang cập nhật</div></div>
+                    </article>`).join("")}
+                </div>
+              </div>
+            </section>
+          </div>
+          <section id="category-pagination"></section>
+        </div>`;
+    }
+
+    if (file === "checkout.html" && main) {
+      main.innerHTML = `
+        <div class="torano-listing torano-checkout">
+          <div class="torano-listing-head">
+            <h1>Thanh toán</h1>
+            <nav aria-label="Đường dẫn"><a href="index.html">Trang chủ</a> / <span>Thanh toán</span></nav>
+          </div>
+          <div id="checkout" class="torano-checkout-layout">
+            <section class="torano-checkout-form">
+              <h2>Thông tin đặt hàng</h2>
+              <form class="checkout-form"></form>
+            </section>
+            <aside class="torano-checkout-summary">
+              <h2>Tóm tắt đơn hàng</h2>
+              <div class="order-summary-header"><span class="item-count">0 sản phẩm</span></div>
+              <div class="order-summary-content"></div>
+            </aside>
+          </div>
+        </div>`;
+      const checkoutStyle = document.createElement("style");
+      checkoutStyle.textContent = `
+        .torano-checkout-layout{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(280px,.75fr);gap:20px}
+        .torano-checkout-form,.torano-checkout-summary{border:1px solid var(--line,#dedfdc);background:#fff;padding:18px}
+        .torano-checkout-summary{position:sticky;top:174px;align-self:start;max-height:calc(100vh - 194px);overflow-y:auto}
+        .torano-checkout h2{margin:0 0 16px;font-size:18px;text-transform:uppercase}
+        @media(max-width:700px){.torano-checkout-layout{grid-template-columns:1fr}.torano-checkout-summary{position:static;max-height:none}}
+      `;
+      document.head.append(checkoutStyle);
+    }
+
+    document.querySelectorAll(".torano-main .page-title").forEach((node) => node.remove());
+
+    const footer = document.createElement("footer");
+    footer.className = "torano-footer";
+    footer.id = "footer";
+    footer.innerHTML = `
+      <div class="torano-footer-inner">
+        <div><h2>CLOTHING SHOP</h2><p>Thời trang nam hiện đại với phong cách tối giản, lịch lãm và thoải mái.</p></div>
+        <div><h3>Mua sắm</h3><a href="products.html">Sản phẩm</a><a href="category.html">Danh mục</a><a href="cart.html">Giỏ hàng</a></div>
+        <div><h3>Hỗ trợ</h3><a href="account.html">Tài khoản</a><a href="account.html#orders">Đơn hàng</a><a href="return-policy.html">Đổi trả</a></div>
+      </div>
+      <div class="torano-footer-bottom">© 2026 Clothing Shop</div>`;
+    document.body.append(footer);
+  }
+
+  rebuildToranoShell();
+
+  function keepFilterInSidebar() {
+    const sidebar = document.querySelector("#category-header");
+    const form = document.querySelector(".client-filters");
+    if (sidebar && form && form.parentElement !== sidebar) sidebar.append(form);
+  }
+
+  keepFilterInSidebar();
+  [0, 100, 300, 1000].forEach((delay) => window.setTimeout(keepFilterInSidebar, delay));
+  new MutationObserver(keepFilterInSidebar).observe(document.querySelector("main") || document.body, {
+    childList: true,
+    subtree: true,
+  });
+
   // Live catalogue uses the same origin as Spring Boot. Original template stays available.
   if (document.body.dataset.clientStore !== 'true') {
   const shopLink = document.createElement('a');

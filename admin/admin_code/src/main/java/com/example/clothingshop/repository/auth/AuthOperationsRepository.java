@@ -21,6 +21,15 @@ public class AuthOperationsRepository {
         args);
   }
 
+  public List<Map<String, Object>> listAdmin(Object... args) {
+    return db.rows(
+        "SELECT m.ID,m.EMAIL,m.AUTH_VERSION FROM MANAGER m JOIN MANAGER_ROLE r ON"
+            + " r.ID=m.MANAGER_ROLE_ID WHERE (LOWER(m.USERNAME)=LOWER(:u) OR"
+            + " LOWER(m.EMAIL)=LOWER(:u)) AND m.STATUS=1 AND m.DELETE_FLAG=0 AND r.DELETE_FLAG=0"
+            + " AND r.ROLE_CODE='ADMIN' ORDER BY m.ID",
+        args);
+  }
+
   public Map<String, Object> findManager(Object... args) {
     return db.one("SELECT AUTH_VERSION,STATUS FROM MANAGER WHERE ID=:i FOR UPDATE", args);
   }

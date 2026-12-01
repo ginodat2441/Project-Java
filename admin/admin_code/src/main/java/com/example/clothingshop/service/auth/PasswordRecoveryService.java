@@ -11,6 +11,8 @@ import java.security.*;
 import java.time.*;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import java.nio.file.*;
+import org.springframework.core.env.Environment;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -26,18 +28,86 @@ public class PasswordRecoveryService {
   private final String base;
   private final ConcurrentHashMap<String, long[]> attempts = new ConcurrentHashMap<>();
   private final SecureRandom random = new SecureRandom();
+  private final Environment environment;
+  private final String configuredResetKey;
 
   public PasswordRecoveryService(
       AdminRepository db,
       PasswordEncoder encoder,
       RecoveryDelivery delivery,
       @Value("${shop.reset.base-url:http://localhost:8888}") String base,
-      AuthOperationsRepository queries) {
+      AuthOperationsRepository queries,
+      Environment environment,
+      @Value("${shop.admin-reset.key:}") String configuredResetKey) {
     this.queries = queries;
     this.db = db;
     this.encoder = encoder;
     this.delivery = delivery;
     this.base = base;
+    this.environment = environment;
+    this.configuredResetKey = configuredResetKey;
+  }
+
+  @Transactional
+  public void emergencyReset(String identifier, String suppliedKey, String ip) {
+    long now = System.currentTimeMillis();
+    long[] attempt =
+        attempts.compute(
+            "emergency:" + ip,
+            (k, v) ->
+                v == null || v[1] < now
+                    ? new long[] {1, now + 600000}
+                    : new long[] {v[0] + 1, v[1]});
+    if (attempt[0] > 5)
+      throw new BusinessException("Bạn thử key khẩn cấp quá nhiều lần. Vui lòng thử lại sau 10 phút.");
+
+    String configured = resolveResetKey();
+    if (configured.isBlank())
+      throw new BusinessException("Chức năng đặt lại khẩn cấp chưa được cấu hình.");
+    if (!MessageDigest.isEqual(
+        configured.getBytes(StandardCharsets.UTF_8),
+        suppliedKey.strip().getBytes(StandardCharsets.UTF_8)))
+      throw new BusinessException("Key khẩn cấp không đúng.");
+
+    var found = queries.listAdmin("u", identifier.strip());
+    if (found.isEmpty())
+      throw new BusinessException("Không tìm thấy tài khoản quản trị đang hoạt động.");
+    long manager = number(found.get(0), "ID");
+    queries.updateManagerPasswordReset("i", manager);
+    queries.updateManager("p", encoder.encode("abc12345678910"), "i", manager);
+    db.audit(manager, "ADMIN_PASSWORD_EMERGENCY_RESET", "MANAGER", manager);
+  }
+
+  private String resolveResetKey() {
+    String envKey = environment.getProperty("ADMIN_RESET_KEY");
+    if (envKey != null && !envKey.isBlank()) return envKey.strip();
+    if (!configuredResetKey.isBlank()) return configuredResetKey.strip();
+
+    Path current = Path.of("").toAbsolutePath();
+    List<Path> candidates = List.of(
+        current.resolve(".env"),
+        current.resolve("../.env"),
+        current.resolve("../../.env"),
+        current.resolve("admin/.env"),
+        current.resolve("../admin/.env"));
+    for (Path path : candidates) {
+      try {
+        if (!Files.isRegularFile(path)) continue;
+        for (String line : Files.readAllLines(path, StandardCharsets.UTF_8)) {
+          String trimmed = line.strip();
+          if (trimmed.isEmpty() || trimmed.startsWith("#") || !trimmed.startsWith("ADMIN_RESET_KEY="))
+            continue;
+          String value = trimmed.substring("ADMIN_RESET_KEY=".length()).strip();
+          if (value.length() >= 2
+              && ((value.startsWith("\"") && value.endsWith("\""))
+                  || (value.startsWith("'") && value.endsWith("'"))))
+            value = value.substring(1, value.length() - 1);
+          if (!value.isBlank()) return value.strip();
+        }
+      } catch (Exception ignored) {
+      }
+    }
+    return "";
   }
 
   @Transactional

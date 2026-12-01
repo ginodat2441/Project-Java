@@ -42,4 +42,13 @@ public class PasswordRecoveryController {
         "message",
         "Đổi mật khẩu thành công. Đăng nhập bằng mật khẩu mới; các phiên cũ đã được thu hồi.");
   }
+
+  @PostMapping("/api/auth/emergency-reset")
+  public Object emergencyReset(
+      @Valid @RequestBody EmergencyReset r, HttpServletRequest request) {
+    service.emergencyReset(r.identifier(), r.key(), request.getRemoteAddr());
+    return Map.of(
+        "message",
+        "Đặt lại mật khẩu quản trị thành công. Mật khẩu mới là abc12345678910.");
+  }
 }

@@ -9,6 +9,10 @@
       return [];
     }
   };
+  const cartCount = () =>
+    document.querySelector("#store-cart-count") &&
+    (document.querySelector("#store-cart-count").textContent = readCart().reduce((sum, item) => sum + Number(item.quantity || 0), 0));
+  cartCount();
   const filename = location.pathname.split("/").pop();
   if (
     legacy &&
@@ -60,7 +64,10 @@
   const field = (name, label, type = "text", value = "", required = true) =>
     `<label>${label}<input name="${name}" type="${type}" value="${esc(value)}" ${required ? "required" : ""}></label>`;
   const items = () => readCart().map((i) => ({ productDetailId: i.id, quantity: i.quantity }));
-  const saveCart = (cart) => localStorage.setItem("clothing-cart", JSON.stringify(cart));
+  const saveCart = (cart) => {
+    localStorage.setItem("clothing-cart", JSON.stringify(cart));
+    cartCount();
+  };
   const imgUrl = (u) => (u?.startsWith("assets/") ? "/store/" + u : u);
   let view =
     query.get("view") ||
@@ -81,7 +88,7 @@
         api("/api/catalog?" + qs),
         api("/api/catalog/categories"),
       ]);
-      root.innerHTML = `<h1>Bộ sưu tập của cửa hàng</h1><p class="shop-muted">Chọn màu, size và đặt hàng theo tồn kho thực tế.</p><form class="shop-toolbar" method="get"><label>Tìm sản phẩm<input name="q" value="${esc(query.get("q"))}"></label><label>Danh mục<select name="categoryId"><option value="">Tất cả</option>${categories.map((c) => `<option value="${c.ID}" ${query.get("categoryId") === String(c.ID) ? "selected" : ""}>${esc(c.CATEGORY_NAME)}</option>`).join("")}</select></label><button>Tìm kiếm</button></form><div class="shop-grid">${data.items.map((p) => `<article class="shop-card">${p.THUMBNAIL_URL ? `<img src="${esc(imgUrl(p.THUMBNAIL_URL))}" alt="${esc(p.PRODUCT_NAME)}">` : "<p>Chưa có ảnh</p>"}<p>${esc(p.CATEGORY_NAME)}</p><h2>${esc(p.PRODUCT_NAME)}</h2><p>${money(p.PRICE)}</p><a href="/store/product-details.html?live=1&id=${p.ID}">Chọn màu và size →</a></article>`).join("") || "<p>Chưa có sản phẩm đang bán.</p>"}</div><div class="shop-toolbar">${page > 1 ? `<a href="?${new URLSearchParams({ ...Object.fromEntries(query), page: page - 1 })}">← Trang trước</a>` : ""}<span>Trang ${page} · ${data.total} sản phẩm</span>${page * data.size < data.total ? `<a href="?${new URLSearchParams({ ...Object.fromEntries(query), page: page + 1 })}">Trang sau →</a>` : ""}</div>`;
+      root.innerHTML = `${query.get("q") || query.get("categoryId") ? "" : `<section class="store-hero"><div class="store-hero-copy"><strong>BỘ SƯU TẬP MỚI</strong><h1>Phong cách<br>đích thực</h1><p>Thời trang nam hiện đại, chất liệu thoải mái và form dáng tinh tế cho từng khoảnh khắc.</p></div><div class="store-hero-visual">TORANO</div></section>`}<h1>Bộ sưu tập</h1><p class="shop-muted">Chọn màu, size và đặt hàng theo tồn kho thực tế.</p><form class="shop-toolbar" method="get"><label>Tìm sản phẩm<input name="q" value="${esc(query.get("q"))}"></label><label>Danh mục<select name="categoryId"><option value="">Tất cả</option>${categories.map((c) => `<option value="${c.ID}" ${query.get("categoryId") === String(c.ID) ? "selected" : ""}>${esc(c.CATEGORY_NAME)}</option>`).join("")}</select></label><button>Tìm kiếm</button></form><div class="shop-grid">${data.items.map((p) => `<article class="shop-card">${p.THUMBNAIL_URL ? `<img src="${esc(imgUrl(p.THUMBNAIL_URL))}" alt="${esc(p.PRODUCT_NAME)}">` : "<p>Chưa có ảnh</p>"}<p>${esc(p.CATEGORY_NAME)}</p><h2>${esc(p.PRODUCT_NAME)}</h2><p>${money(p.PRICE)}</p><a href="/store/product-details.html?live=1&id=${p.ID}">Chọn màu và size →</a></article>`).join("") || "<p>Chưa có sản phẩm đang bán.</p>"}</div><div class="shop-toolbar">${page > 1 ? `<a href="?${new URLSearchParams({ ...Object.fromEntries(query), page: page - 1 })}">← Trang trước</a>` : ""}<span>Trang ${page} · ${data.total} sản phẩm</span>${page * data.size < data.total ? `<a href="?${new URLSearchParams({ ...Object.fromEntries(query), page: page + 1 })}">Trang sau →</a>` : ""}</div>`;
     } else if (view === "product") {
       const d = await api("/api/catalog/" + Number(query.get("id"))),
         p = d.product,
