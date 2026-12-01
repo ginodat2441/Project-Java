@@ -10,12 +10,21 @@
     <script defer src="/shared/js/form-validation.js"></script>
 </head>
   <body>
+    <div class="store-announcement">
+      <span>Freeship mọi đơn hàng</span>
+      <span>Ưu đãi độc quyền</span>
+      <span>Đổi hàng trong 30 ngày</span>
+    </div>
     <header class="shop-header">
-      <a href="/shop/index.html" class="shop-brand">CLOTHING SHOP</a>
+      <a href="/shop/index.html" class="shop-brand">TORANO<span>SHOP</span></a>
+      <form class="store-search" action="/shop/index.html" method="get">
+        <input name="q" placeholder="Bạn đang tìm gì..." aria-label="Tìm kiếm sản phẩm" />
+        <button type="submit" aria-label="Tìm kiếm">⌕</button>
+      </form>
       <nav>
-        <a href="/store/index.html">Trang chủ</a><a href="/shop/index.html">Sản phẩm</a
-        ><a href="/shop/index.html?view=account">Tài khoản</a
-        ><a href="/shop/index.html?view=cart">Giỏ hàng</a>
+        <a href="/shop/index.html">Sản phẩm</a>
+        <a href="/shop/index.html?view=account">Tài khoản</a>
+        <a href="/shop/index.html?view=cart" class="store-cart">Giỏ hàng <b id="store-cart-count">0</b></a>
       </nav>
     </header>
     <main class="live-shop"><div id="shop-content"></div></main>

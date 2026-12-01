@@ -41,8 +41,18 @@
     if (instructions) instructions.hidden = true;
     try {
       const reset = form.id === "reset-form",
-        body = reset ? { token, password: data.password } : { identifier: data.identifier.trim() };
-      const r = await fetch("/api/auth/" + (reset ? "reset-password" : "forgot-password"), {
+        emergency = form.id === "forgot-form" && Boolean(data.resetKey?.trim()),
+        body = reset
+          ? { token, password: data.password }
+          : emergency
+            ? { identifier: data.identifier.trim(), key: data.resetKey.trim() }
+            : { identifier: data.identifier.trim() },
+        endpoint = reset
+          ? "reset-password"
+          : emergency
+            ? "emergency-reset"
+            : "forgot-password";
+      const r = await fetch("/api/auth/" + endpoint, {
           method: "POST",
           headers: { "Content-Type": "application/json", [csrf.headerName]: csrf.token },
           body: JSON.stringify(body),

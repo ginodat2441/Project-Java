@@ -899,6 +899,180 @@ a {
 .category-create p {
   margin: 0;
 }
+
+:root {
+  --torano-navy: #111827;
+  --torano-orange: #e85d16;
+  --torano-line: #e5e7eb;
+  --torano-bg: #f7f7f5;
+}
+
+body:not(.login) {
+  background: var(--torano-bg);
+  font-family: "Segoe UI", Arial, sans-serif;
+}
+
+body:not(.login) aside {
+  width: 248px;
+  background: var(--torano-navy);
+  padding: 28px 18px;
+}
+
+body:not(.login) .brand {
+  min-height: 64px;
+  padding: 10px 8px 16px;
+  border-bottom: 1px solid rgba(255,255,255,.12);
+  letter-spacing: 4px;
+  text-transform: uppercase;
+}
+
+body:not(.login) .brand span {
+  color: var(--torano-orange);
+  letter-spacing: 7px;
+}
+
+body:not(.login) nav button {
+  min-height: 44px;
+  border-radius: 3px;
+  padding: 11px 14px;
+  font-weight: 700;
+  transition: background 160ms, color 160ms;
+}
+
+body:not(.login) nav button.active,
+body:not(.login) nav button:hover {
+  background: var(--torano-orange);
+  color: #fff;
+}
+
+body:not(.login) aside > a:last-of-type {
+  margin-top: 6px;
+  color: #d1d5db;
+}
+
+body:not(.login) main {
+  margin-left: 248px;
+  max-width: none;
+  padding: 28px 34px 50px;
+}
+
+body:not(.login) main > header {
+  min-height: 78px;
+  margin: -28px -34px 24px;
+  padding: 18px 34px;
+  border-bottom: 1px solid var(--torano-line);
+  background: #fff;
+}
+
+body:not(.login) h1 {
+  margin: 0;
+  color: var(--torano-navy);
+  font-size: 28px;
+  font-weight: 900;
+  text-transform: uppercase;
+}
+
+body:not(.login) .eyebrow {
+  margin: 0 0 4px;
+  color: #9ca3af;
+  font-size: 10px;
+}
+
+body:not(.login) .card,
+body:not(.login) .table-wrap,
+body:not(.login) dialog {
+  border-radius: 4px;
+  border-color: var(--torano-line);
+  box-shadow: 0 4px 18px rgba(17,24,39,.05);
+}
+
+body:not(.login) button {
+  border-radius: 3px;
+  background: var(--torano-navy);
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
+body:not(.login) button:hover {
+  background: var(--torano-orange);
+}
+
+body:not(.login) button.secondary {
+  border: 1px solid #d1d5db;
+  background: #fff;
+  color: var(--torano-navy);
+}
+
+body:not(.login) button.danger {
+  background: #a33636;
+}
+
+body:not(.login) input,
+body:not(.login) select,
+body:not(.login) textarea {
+  border-radius: 3px;
+  border-color: #d1d5db;
+}
+
+body:not(.login) th {
+  background: #f9fafb;
+  color: #6b7280;
+  font-weight: 800;
+}
+
+body:not(.login) .pill {
+  background: #fff1eb;
+  color: #bd4b15;
+  font-weight: 800;
+}
+
+.login {
+  background:
+    linear-gradient(135deg, rgba(17,24,39,.96), rgba(17,24,39,.78)),
+    linear-gradient(135deg, #dfe4e7, #fafafa);
+}
+
+.login-card {
+  border-radius: 4px;
+  border-top: 5px solid var(--torano-orange);
+  box-shadow: 0 30px 90px rgba(0,0,0,.28);
+}
+
+.login-card h1 {
+  color: var(--torano-navy);
+  font-weight: 900;
+  text-transform: uppercase;
+}
+
+.login-card .eyebrow {
+  color: var(--torano-orange);
+  letter-spacing: 2px;
+  font-weight: 900;
+}
+
+.login-card button {
+  border-radius: 3px;
+  background: var(--torano-navy);
+  font-weight: 900;
+  text-transform: uppercase;
+}
+
+.login-card button:hover {
+  background: var(--torano-orange);
+}
+
+@media (max-width: 900px) {
+  body:not(.login) aside {
+    width: 100%;
+  }
+  body:not(.login) main {
+    margin: 0;
+  }
+  body:not(.login) main > header {
+    margin: -22px -22px 22px;
+    padding: 18px 22px;
+  }
+}
 .category-create label {
   font-size: 13px;
 }

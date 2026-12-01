@@ -319,25 +319,44 @@
   }
   function message(root, text, error = false) {
     if (!root) return;
-    let box = root.querySelector(':scope > .client-message');
-    if (!box) {
-      box = document.createElement('div');
-      box.className = 'client-message';
-      root.prepend(box);
+    let region = document.querySelector('#torano-toast-region');
+    if (!region) {
+      region = document.createElement('div');
+      region.id = 'torano-toast-region';
+      region.className = 'torano-toast-region';
+      region.setAttribute('aria-live', 'polite');
+      region.setAttribute('aria-atomic', 'true');
+      document.body.append(region);
     }
-    box.textContent = text;
-    box.setAttribute('role', error ? 'alert' : 'status');
-    return box;
+    const toast = document.createElement('div');
+    toast.className = 'torano-toast ' + (error ? 'torano-toast-error' : 'torano-toast-success');
+    toast.setAttribute('role', error ? 'alert' : 'status');
+    toast.innerHTML =
+      `<span class="torano-toast-icon">${error ? '!' : '✓'}</span>` +
+      `<span class="torano-toast-text">${esc(text)}</span>` +
+      '<button type="button" aria-label="Đóng thông báo">×</button>';
+    region.append(toast);
+    toast.querySelector('button').onclick = () => toast.remove();
+    window.setTimeout(() => toast.classList.add('torano-toast-out'), 3800);
+    window.setTimeout(() => toast.remove(), 4200);
+    return toast;
   }
   async function action(button, fn) {
     if (button.disabled) return;
+    const originalHtml = button.innerHTML;
     button.disabled = true;
+    button.setAttribute('aria-busy', 'true');
+    button.classList.add('torano-loading');
+    button.innerHTML = '<span class="torano-spinner" aria-hidden="true"></span> Đang xử lý...';
     try {
       await fn();
     } catch (e) {
       message($('main'), e.message, true);
     } finally {
       button.disabled = false;
+      button.removeAttribute('aria-busy');
+      button.classList.remove('torano-loading');
+      button.innerHTML = originalHtml;
     }
   }
   async function logout() {
@@ -397,6 +416,23 @@
     card.dataset.productId = product.id;
     card.removeAttribute('data-aos');
     card.classList.add('aos-animate');
+    card.style.position = 'relative';
+    const stock = Number(product.totalStock);
+    const nameFlagsStock =
+      typeof product.productName === 'string' &&
+      /(?:sắp hết|hết hàng)/iu.test(product.productName);
+    card.querySelectorAll('.torano-stock-badge').forEach((badge) => badge.remove());
+    if (nameFlagsStock || (Number.isFinite(stock) && stock > 0 && stock <= 5)) {
+      const badge = document.createElement('span');
+      badge.className = 'torano-stock-badge';
+      badge.textContent = 'Sắp hết';
+      card.prepend(badge);
+    }
+    if (typeof product.productName === 'string') {
+      product.productName = product.productName
+        .replace(/\s*[—-]\s*(sắp hết|hết hàng)\s*$/iu, '')
+        .trim();
+    }
     $$(
       '.product-rating,.original-price,.old-price,.product-badge,.product-tags,.discount-badge,.product-label,.product-rating-container,.product-color-options',
       card,
@@ -553,8 +589,22 @@
       $('#category-header .container') ||
       $('main section .container');
     if (file !== 'search-results.html') {
-      if (filtersHost?.classList.contains('widgets-container')) filtersHost.replaceChildren(form);
-      else filtersHost?.prepend(form);
+      const sidebar = $('#category-header');
+      if (sidebar) {
+        sidebar.querySelectorAll('.client-filters').forEach((node) => node.remove());
+        sidebar.append(form);
+      } else if (filtersHost?.classList.contains('widgets-container')) {
+        filtersHost.replaceChildren(form);
+      } else {
+        filtersHost?.prepend(form);
+      }
+      requestAnimationFrame(() => {
+        const finalSidebar = $('#category-header');
+        const finalForm = $('.client-filters');
+        if (finalSidebar && finalForm && finalForm.parentElement !== finalSidebar) {
+          finalSidebar.append(finalForm);
+        }
+      });
     } else $('#search-results-header .search-results-header')?.append(form);
     const oldFilters = $('#category-header .filter-container');
     if (oldFilters && !oldFilters.contains(form)) {
@@ -1258,7 +1308,7 @@
     form.innerHTML =
       `<label class="d-block mb-3">Địa chỉ nhận hàng<select class="form-select" name="addressId"><option value="">Chọn địa chỉ</option>${addressOptions}<option value="new" ${addresses.length ? '' : 'selected'}>Nhập địa chỉ mới</option></select></label>` +
       '<div class="client-new-address" hidden><label class="d-block mb-3">Người nhận<input class="form-control" name="receiverName" maxlength="150"></label><label class="d-block mb-3">Điện thoại<input class="form-control" name="receiverPhone" maxlength="20"></label><label class="d-block mb-3">Tỉnh/thành phố<select class="form-select" name="province"></select></label><label class="d-block mb-3">Phường/xã<select class="form-select" name="ward"></select></label><label class="d-block mb-3">Địa chỉ chi tiết<input class="form-control" name="detailAddress" maxlength="300"></label></div>' +
-      `<fieldset class="mb-3"><legend class="form-label">Phương thức thanh toán</legend><label class="d-block"><input type="radio" name="paymentMethod" value="COD" checked> Thanh toán khi nhận hàng (COD)</label><label class="d-block"><input type="radio" name="paymentMethod" value="SEPAY"> Chuyển khoản qua SePay</label></fieldset><div class="client-voucher mb-3"><label class="d-block">Voucher dành cho tài khoản<select name="voucherCode" class="form-select"><option value="">Không sử dụng voucher</option>${voucherOptions}</select></label>${availableVouchers.length ? '' : '<p>Hiện chưa có voucher phù hợp với tài khoản của bạn.</p>'}<button type="button" class="btn btn-outline-primary mt-2" data-voucher-apply ${availableVouchers.length ? '' : 'disabled'}>Áp dụng voucher</button><p class="client-voucher-message" role="status"></p></div><label class="d-block mb-3">Ghi chú<textarea name="note" class="form-control" maxlength="500"></textarea></label><p class="client-checkout-total"></p><button type="submit" class="btn btn-primary">Đặt hàng</button>`;
+      `<fieldset class="mb-3"><legend class="form-label">Phương thức thanh toán</legend><label class="d-block"><input type="radio" name="paymentMethod" value="COD" checked> Thanh toán khi nhận hàng (COD)</label><label class="d-block"><input type="radio" name="paymentMethod" value="SEPAY"> Chuyển khoản qua SePay</label></fieldset><div class="client-voucher mb-3"><label class="d-block">Voucher dành cho tài khoản<select name="voucherCode" class="form-select"><option value="">Không sử dụng voucher</option>${voucherOptions}</select></label>${availableVouchers.length ? '' : '<p>Hiện chưa có voucher phù hợp với tài khoản của bạn.</p>'}<p class="client-voucher-message" role="status"></p></div><label class="d-block mb-3">Ghi chú<textarea name="note" class="form-control" maxlength="500"></textarea></label><p class="client-checkout-total"></p><button type="submit" class="btn btn-primary">Đặt hàng</button>`;
     const sepayInfo = document.createElement('p');
     sepayInfo.className = 'client-sepay-info';
     sepayInfo.textContent = 'Mã QR và ảnh mô phỏng sẽ hiển thị sau khi bạn bấm Đặt hàng.';
@@ -1321,11 +1371,14 @@
       voucherMessage.textContent = '';
       renderTotals();
     };
-    voucherInput.onchange = voucherInput.oninput;
-    $('[data-voucher-apply]', form).onclick = (event) =>
-      action(event.currentTarget, async () => {
-        const code = voucherInput.value.trim().toUpperCase();
-        if (!code) throw Error('Nhập mã voucher trước khi áp dụng.');
+    voucherInput.onchange = async () => {
+      voucherInput.oninput();
+      const code = voucherInput.value.trim().toUpperCase();
+      if (!code) {
+        renderTotals();
+        return;
+      }
+      try {
         const sequence = ++quoteSequence;
         const quote = await api('/api/bills/quote', 'POST', {
           code,
@@ -1339,8 +1392,17 @@
         appliedVoucherCode = code;
         voucherMessage.textContent = `Đã áp dụng ${code}. Giảm ${money(quote.discount)} trên các sản phẩm đủ điều kiện.`;
         voucherMessage.setAttribute('role', 'status');
+        message(form, `Đã áp dụng voucher ${code}.`, false);
         renderTotals();
-      });
+      } catch (error) {
+        appliedVoucherCode = '';
+        voucherQuote = null;
+        voucherMessage.textContent = error.message;
+        renderTotals();
+        message(form, error.message, true);
+      }
+    };
+    if (voucherCode) voucherInput.dispatchEvent(new Event('change'));
     form.onsubmit = (event) => {
       event.preventDefault();
       if (!form.reportValidity()) return;

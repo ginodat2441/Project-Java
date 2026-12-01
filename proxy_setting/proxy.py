@@ -62,7 +62,17 @@ class ProxyHandler(BaseHTTPRequestHandler):
         return (
             path == "/admin"
             or path.startswith(
-                ("/admin/", "/api/admin/", "/uploads/", "/shared/", "/auth/js/")
+                (
+                    "/admin/",
+                    "/api/admin/",
+                    "/api/auth/",
+                    "/api/csrf",
+                    "/forgot-password",
+                    "/reset-password",
+                    "/uploads/",
+                    "/shared/",
+                    "/auth/js/",
+                )
             )
             or path
             in {

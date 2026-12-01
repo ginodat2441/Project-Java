@@ -8,6 +8,10 @@ public final class PasswordRecoveryRequests {
 
   public record Request(@NotBlank @Size(max = 255) String identifier) {}
 
+  public record EmergencyReset(
+      @NotBlank @Size(max = 255) String identifier,
+      @NotBlank @Size(max = 255) String key) {}
+
   public record Reset(
       @NotBlank @Size(max = 200) String token,
       @NotBlank @Size(min = 12, max = 72) String password) {}
