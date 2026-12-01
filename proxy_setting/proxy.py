@@ -65,7 +65,6 @@ class ProxyHandler(BaseHTTPRequestHandler):
                 (
                     "/admin/",
                     "/api/admin/",
-                    "/api/auth/",
                     "/api/csrf",
                     "/forgot-password",
                     "/reset-password",
@@ -78,6 +77,9 @@ class ProxyHandler(BaseHTTPRequestHandler):
             in {
                 "/api/admin",
                 "/api/csrf",
+                "/api/auth/forgot-password",
+                "/api/auth/reset-password",
+                "/api/auth/emergency-reset",
                 "/login",
                 "/logout",
                 "/uploads",
