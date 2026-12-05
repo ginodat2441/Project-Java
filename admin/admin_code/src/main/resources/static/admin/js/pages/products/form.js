@@ -51,6 +51,10 @@ function namedLookup(name, label, rows, id) {
   return `<label>${label}<input name="${name}" list="${name}-choices" value="${esc(current?.NAME || "")}" placeholder="Nhập mới hoặc chọn từ gợi ý…" maxlength="150" required autocomplete="off"><datalist id="${name}-choices">${rows.map((r) => `<option value="${esc(r.NAME)}"></option>`).join("")}</datalist></label>`;
 }
 
+function brandPicker(rows, id) {
+  return `<label>Thương hiệu<select name="brandChoice" required>${options(rows, id, true)}<option value="__new__">+ Tạo thương hiệu mới</option></select></label><label class="wide" data-brand-new hidden>Tên thương hiệu mới<input name="brandName" maxlength="150" autocomplete="off" disabled><small class="muted">Thương hiệu sẽ được tạo khi lưu sản phẩm.</small></label>`;
+}
+
 function productPhotoFields() {
   return `<section class="product-photo-section"><div class="product-photo-heading"><div><h3>Ảnh &amp; xem trước</h3><p class="muted">Ảnh được tải lên khi bấm Lưu thay đổi. Chọn ảnh đại diện, màu và thứ tự hiển thị.</p></div><span id="product-photo-count" class="product-photo-count">0/20 ảnh mới</span></div><label id="product-photo-drop" class="product-photo-drop"><input name="productFiles" type="file" multiple accept="image/jpeg,image/png,image/webp" aria-label="Chọn nhiều ảnh sản phẩm"><span class="product-photo-upload-icon" aria-hidden="true">↑</span><span class="product-photo-drop-copy"><strong>Chọn ảnh hoặc kéo thả vào đây</strong><small>PNG, JPG, WEBP · tối đa 5 MB/ảnh · 25 MB/lần lưu</small></span></label><div id="product-photos" class="product-photo-grid"></div></section>`;
 }

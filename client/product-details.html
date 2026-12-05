@@ -15,7 +15,7 @@
   <!-- Fonts -->
   <link href="https://fonts.googleapis.com" rel="preconnect">
   <link href="https://fonts.gstatic.com" rel="preconnect" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Roboto:ital,wght@0,100;0,300;0,400;0,500;0,700;0,900;1,100;1,300;1,400;1,500;1,700;1,900&family=Poppins:ital,wght@0,100;0,200;0,300;0,400;0,500;0,600;0,700;0,800;0,900;1,100;1,200;1,300;1,400;1,500;1,600;1,700;1,800;1,900&family=Nunito:ital,wght@0,200;0,300;0,400;0,500;0,600;0,700;0,800;0,900;1,200;1,300;1,400;1,500;1,600;1,700;1,800;1,900&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
 
   <!-- Vendor CSS Files -->
   <link href="assets/vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet">
@@ -38,7 +38,7 @@
   <!-- Trạng thái bổ sung cho chức năng client; giữ CSS gốc. -->
   <link href="assets/css/client-store.css" rel="stylesheet">
   <link href="assets/css/client-search.css" rel="stylesheet">
-  <link href="assets/css/modern-shop.css" rel="stylesheet">
+  <link href="assets/css/modern-shop.css?v=20261202-related-products-v1" rel="stylesheet">
 </head>
 
 <body class="product-details-page" data-client-store="true">
@@ -1217,6 +1217,16 @@
       </div>
     </section><!-- /Product Details Section -->
 
+    <section id="related-products" class="section client-related-products" aria-labelledby="related-products-title" hidden>
+      <div class="container">
+        <div class="section-title">
+          <h2 id="related-products-title">Xem thêm sản phẩm</h2>
+          <p>Khám phá thêm những sản phẩm khác từ Clothing Shop.</p>
+        </div>
+        <div id="related-product-grid" class="client-product-grid" role="list"></div>
+      </div>
+    </section>
+
   </main>
 
   <footer id="footer" class="footer">
@@ -1395,9 +1405,9 @@
   <script src="assets/vendor/purecounter/purecounter_vanilla.js"></script>
 
   <!-- Main JS File -->
-  <script src="assets/js/main.js"></script>
+  <script src="assets/js/main.js?v=20261202-banner-slot-carousels-v1"></script>
 
-  <script src="assets/js/client-store.js" defer></script>
+  <script src="assets/js/client-store.js?v=20261202-related-products-v1" defer></script>
   <script src="assets/js/client-search.js" defer></script>
 </body>
 

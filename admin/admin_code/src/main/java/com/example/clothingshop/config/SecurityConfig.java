@@ -98,6 +98,8 @@ public class SecurityConfig {
                     .hasRole("ADMIN")
                     .requestMatchers("/api/admin/shipping/**")
                     .hasRole("ADMIN")
+                    .requestMatchers("/api/admin/store/banner")
+                    .hasRole("ADMIN")
                       .requestMatchers(org.springframework.http.HttpMethod.PUT,"/api/admin/order-requests/**")
                       .hasRole("ADMIN")
                     .requestMatchers(

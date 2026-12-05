@@ -12,12 +12,12 @@ body {
   margin: 0;
   background: #fff;
   color: var(--ink);
-  font-family: "Segoe UI", Tahoma, Arial, sans-serif;
+  font-family: "Be Vietnam Pro", system-ui, -apple-system, "Segoe UI", sans-serif;
 }
 
 body,
 body :where(h1,h2,h3,h4,h5,h6,p,a,button,input,select,textarea,label,span,li,td,th) {
-  font-family: "Segoe UI", Tahoma, Arial, sans-serif !important;
+  font-family: "Be Vietnam Pro", system-ui, -apple-system, "Segoe UI", sans-serif !important;
 }
 
 .torano-promo {
@@ -140,25 +140,29 @@ body :where(h1,h2,h3,h4,h5,h6,p,a,button,input,select,textarea,label,span,li,td,
 }
 
 .torano-nav {
-  height: 44px;
+  min-height: 44px;
+  position: relative;
   border-top: 1px solid #f0f0ed;
 }
 
 .torano-nav-inner {
   max-width: 1240px;
-  height: 100%;
+  min-height: 44px;
   margin: 0 auto;
   padding: 0 20px;
   display: flex;
   align-items: center;
-  gap: 38px;
-  overflow-x: auto;
+  flex-wrap: wrap;
+  gap: 0 38px;
+  overflow: visible;
 }
 
-.torano-nav a {
+.torano-nav a,
+.torano-nav-dropdown-toggle {
   height: 44px;
   display: inline-flex;
   align-items: center;
+  gap: 6px;
   color: var(--ink);
   text-decoration: none;
   font-size: 13px;
@@ -168,7 +172,111 @@ body :where(h1,h2,h3,h4,h5,h6,p,a,button,input,select,textarea,label,span,li,td,
 }
 
 .torano-nav a.active,
-.torano-nav a:hover { color: var(--orange); }
+.torano-nav a:hover,
+.torano-nav-dropdown-toggle:hover,
+.torano-nav-dropdown.is-open .torano-nav-dropdown-toggle {
+  color: var(--orange);
+}
+
+.torano-nav-dropdown {
+  height: 44px;
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.torano-nav-dropdown-toggle {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.torano-nav-dropdown-toggle::after {
+  width: 7px;
+  height: 7px;
+  flex: 0 0 auto;
+  margin: -4px 0 0 2px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  content: "";
+  transform: rotate(45deg);
+  transition: transform 160ms ease;
+}
+
+.torano-nav-dropdown.is-open .torano-nav-dropdown-toggle::after {
+  margin-top: 4px;
+  transform: rotate(225deg);
+}
+
+.torano-nav-menu {
+  width: min(660px, calc(100vw - 40px));
+  max-height: min(65vh, 520px);
+  position: absolute;
+  z-index: 1001;
+  top: 100%;
+  left: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 4px;
+  overflow-y: auto;
+  padding: 12px;
+  border: 1px solid var(--line);
+  background: #fff;
+  box-shadow: 0 14px 30px rgb(17 24 39 / 16%);
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(8px);
+  transition: opacity 160ms ease, transform 160ms ease;
+  visibility: hidden;
+}
+
+.torano-nav-dropdown.is-open .torano-nav-menu {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateY(0);
+  visibility: visible;
+}
+
+.torano-nav-menu a,
+.torano-nav-menu-status,
+.torano-nav-menu-retry {
+  min-height: 38px;
+  display: flex;
+  align-items: center;
+  padding: 8px 10px;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.4;
+  text-decoration: none;
+  text-transform: none;
+  white-space: normal;
+}
+
+.torano-nav-menu a:hover {
+  background: var(--paper);
+  color: var(--orange);
+}
+
+.torano-nav-menu .torano-nav-menu-all {
+  grid-column: 1 / -1;
+  border-bottom: 1px solid var(--line);
+  font-weight: 900;
+}
+
+.torano-nav-menu-status {
+  grid-column: 1 / -1;
+  color: var(--muted);
+}
+
+.torano-nav-menu-retry {
+  grid-column: 1 / -1;
+  width: fit-content;
+  border: 1px solid var(--line);
+  background: #fff;
+  cursor: pointer;
+}
 
 .torano-main {
   min-height: calc(100vh - 160px);
@@ -180,6 +288,200 @@ body :where(h1,h2,h3,h4,h5,h6,p,a,button,input,select,textarea,label,span,li,td,
   grid-template-columns: 48% 52%;
   background: #e9ecea;
   overflow: hidden;
+}
+
+.torano-hero--image {
+  min-height: 0;
+  display: block;
+  background: #e9ecea;
+  padding: 0;
+}
+
+.torano-hero--image img {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: min(68vh, 720px, var(--torano-banner-available-height, 720px));
+  margin: 0 auto;
+  object-fit: contain;
+  object-position: center;
+}
+
+.torano-carousel-viewport {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 6;
+  overflow: hidden;
+}
+
+.torano-carousel-track,
+.torano-carousel-slide {
+  position: absolute;
+  inset: 0;
+}
+
+.torano-carousel-slide {
+  visibility: hidden;
+  opacity: 0;
+  transition: opacity .55s ease, visibility 0s linear .55s;
+}
+
+.torano-carousel-slide[aria-hidden="false"] {
+  visibility: visible;
+  opacity: 1;
+  transition-delay: 0s, 0s;
+}
+
+.torano-carousel-slide img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+}
+
+.torano-hero--image > .torano-carousel-viewport {
+  max-height: min(68vh, 720px, var(--torano-banner-available-height, 720px));
+}
+
+.torano-hero--image .torano-carousel-slide img {
+  max-height: none;
+  object-fit: contain;
+}
+
+.torano-banner-main > .torano-carousel-viewport,
+.torano-banner-cell > .torano-carousel-viewport {
+  height: 100%;
+  aspect-ratio: auto;
+}
+
+.torano-carousel-controls {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 18px;
+  pointer-events: none;
+}
+
+.torano-carousel-arrows {
+  position: absolute;
+  inset: 50% 18px auto;
+  display: flex;
+  justify-content: space-between;
+  transform: translateY(-50%);
+}
+
+.torano-carousel-arrow,
+.torano-carousel-dot {
+  display: grid;
+  place-items: center;
+  border: 0;
+  color: #fff;
+  background: rgb(17 24 39 / 62%);
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.torano-carousel-arrow {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  font-size: 30px;
+  line-height: 1;
+}
+
+.torano-banner-cell .torano-carousel-controls { padding: 8px; }
+.torano-banner-cell .torano-carousel-arrows { inset-inline: 8px; }
+.torano-banner-cell .torano-carousel-arrow { width: 30px; height: 30px; font-size: 22px; }
+.torano-banner-cell .torano-carousel-dots { gap: 4px; }
+.torano-banner-cell .torano-carousel-dot { width: 7px; height: 7px; }
+.torano-banner-cell .torano-carousel-dot[aria-pressed="true"] { width: 14px; }
+
+.torano-carousel-dots {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.torano-carousel-dot {
+  width: 10px;
+  height: 10px;
+  padding: 0;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 62%);
+}
+
+.torano-carousel-dot[aria-pressed="true"] {
+  width: 24px;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.torano-carousel-arrow:focus-visible,
+.torano-carousel-dot:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .torano-carousel-slide { transition: none; }
+}
+
+.torano-hero--mosaic {
+  min-height: 0;
+  height: min(clamp(320px, 42vw, 620px), var(--torano-banner-available-height, 620px));
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: 12px;
+  padding: 0;
+  background: #fff;
+}
+
+.torano-hero--large-left-2 {
+  height: min(66.6667vw, var(--torano-banner-available-height, 1100px));
+}
+
+.torano-banner-main,
+.torano-banner-cell {
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: #fff;
+}
+
+.torano-banner-cell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.torano-banner-main img,
+.torano-banner-cell img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  object-fit: contain;
+  object-position: center;
+}
+
+.torano-banner-cells {
+  min-width: 0;
+  min-height: 0;
+  display: grid;
+  gap: 12px;
+}
+
+.torano-hero--large-left-2 .torano-banner-cells {
+  grid-template-columns: 1fr;
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+}
+
+.torano-hero--large-left-4 .torano-banner-cells {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(0, 1fr));
 }
 
 .torano-hero-copy {
@@ -384,8 +686,7 @@ body :where(h1,h2,h3,h4,h5,h6,p,a,button,input,select,textarea,label,span,li,td,
 
 .product-card .price,
 .product-box .product-price,
-.product-box .price,
-.client-added-dialog strong {
+.product-box .price {
   color: var(--orange) !important;
   font-size: 16px;
   font-weight: 950;
@@ -422,7 +723,7 @@ body :where(h1,h2,h3,h4,h5,h6,p,a,button,input,select,textarea,label,span,li,td,
 
 .torano-listing-layout {
   display: grid;
-  grid-template-columns: 220px 1fr;
+  grid-template-columns: 260px minmax(0, 1fr);
   gap: 24px;
   align-items: start;
 }
@@ -430,7 +731,7 @@ body :where(h1,h2,h3,h4,h5,h6,p,a,button,input,select,textarea,label,span,li,td,
 .torano-listing-layout > #category-header {
   grid-column: 1;
   grid-row: 1;
-  width: 220px;
+  width: 260px;
 }
 
 .torano-listing-layout > #category-product-list {
@@ -654,6 +955,15 @@ body :where(h1,h2,h3,h4,h5,h6,p,a,button,input,select,textarea,label,span,li,td,
   box-shadow: none !important;
 }
 
+.client-filters select {
+  appearance: none;
+  padding-right: 42px !important;
+  background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3e%3cpath fill='none' stroke='%235b6470' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='m2 5 6 6 6-6'/%3e%3c/svg%3e") !important;
+  background-repeat: no-repeat;
+  background-position: right 14px center !important;
+  background-size: 12px 9px;
+}
+
 .btn,
 .view-all-btn,
 .checkout-button a,
@@ -718,6 +1028,12 @@ body :where(h1,h2,h3,h4,h5,h6,p,a,button,input,select,textarea,label,span,li,td,
 @media (max-width: 991px) {
   .torano-promo { gap: 18px; }
   .torano-promo span:not(:first-child) { display: none; }
+  .torano-nav-dropdown { position: static; }
+  .torano-nav-menu {
+    left: 20px;
+    right: 20px;
+    width: auto;
+  }
   .torano-header-main {
     height: auto;
     min-height: 74px;
@@ -727,7 +1043,8 @@ body :where(h1,h2,h3,h4,h5,h6,p,a,button,input,select,textarea,label,span,li,td,
   .torano-product-grid,
   .client-product-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
   .torano-hero { grid-template-columns: 55% 45%; }
-  .torano-listing-layout { grid-template-columns: 180px 1fr; }
+  .torano-listing-layout { grid-template-columns: 210px minmax(0, 1fr); }
+  .torano-listing-layout > #category-header { width: 210px; }
 }
 
 @media (max-width: 700px) {
@@ -741,19 +1058,46 @@ body :where(h1,h2,h3,h4,h5,h6,p,a,button,input,select,textarea,label,span,li,td,
     grid-column: 1 / -1;
     grid-row: 2;
   }
-  .torano-nav-inner { padding: 0 14px; gap: 24px; }
+  .torano-nav-inner { padding: 0 14px; gap: 0 18px; }
+  .torano-nav-dropdown { position: static; }
+  .torano-nav-menu {
+    left: 14px;
+    right: 14px;
+    width: auto;
+  }
   .torano-actions a:first-child { display: none; }
   .torano-hero { grid-template-columns: 1fr; min-height: 420px; }
   .torano-hero-copy { min-height: 420px; padding: 44px 22px; }
+  .torano-hero--image { min-height: 0; }
   .torano-hero-copy h1 { font-size: 44px; }
   .torano-hero-art { display: none; }
+  .torano-carousel-viewport { aspect-ratio: 4 / 3; }
+  .torano-banner-main > .torano-carousel-viewport,
+  .torano-banner-cell > .torano-carousel-viewport { aspect-ratio: auto; }
+  .torano-carousel-controls { padding: 14px; }
+  .torano-carousel-arrows { inset-inline: 12px; }
+  .torano-carousel-arrow { width: 36px; height: 36px; }
+  .torano-hero--mosaic { height: auto; grid-template-columns: 1fr; }
+  .torano-banner-main { aspect-ratio: 1; }
+  .torano-banner-cells { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; grid-template-rows: none !important; }
+  .torano-banner-cell { aspect-ratio: 1; }
   .torano-category-grid { grid-template-columns: repeat(2, 1fr); }
   .torano-product-grid,
   .client-product-grid { grid-template-columns: 1fr !important; }
   .torano-section { padding: 38px 14px; }
   .torano-listing { padding: 18px 14px 50px; }
   .torano-listing-layout { grid-template-columns: 1fr; }
+  .torano-listing-layout > #category-header,
+  .torano-listing-layout > #category-product-list {
+    grid-column: 1;
+    grid-row: auto;
+  }
+  .torano-listing-layout > #category-header { width: auto; }
   .torano-catalog-sidebar,
   #category-header { position: static; }
   .torano-footer-inner { grid-template-columns: 1fr; gap: 22px; }
+}
+
+@media (max-width: 420px) {
+  .torano-nav-menu { grid-template-columns: 1fr; }
 }

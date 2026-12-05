@@ -60,9 +60,9 @@ window.AdminPages.products = {
           <div class="grid">
             ${productCodeInput(p)}
             ${input("name", "Tên sản phẩm", p.PRODUCT_NAME)}
-            ${namedLookup("brandName", "Th\u01b0\u01a1ng hi\u1ec7u", lookups.brands, p.BRAND_ID)}
+            ${brandPicker(lookups.brands, p.BRAND_ID)}
             ${namedLookup("materialName", "Ch\u1ea5t li\u1ec7u", lookups.materials, p.MATERIAL_ID)}
-            ${categorySearch(p.CATEGORY_ID)}
+            ${categoryPicker(p.CATEGORY_ID)}
             ${select(
               "gender",
               "Đối tượng",
@@ -97,12 +97,21 @@ window.AdminPages.products = {
           quantity: Number(row.dataset.stockQuantity),
           status: Number(row.querySelector("[name=vstatus]").value),
         }));
+        const isNewBrand = d.brandChoice === "__new__";
+        if (!d.brandChoice) throw Error("Chọn thương hiệu có sẵn hoặc tạo thương hiệu mới.");
+        if (isNewBrand && !d.brandName.trim()) throw Error("Nhập tên thương hiệu mới.");
+        if (d.categoryChoice === "__new__")
+          throw Error("Tạo hoặc hủy danh mục mới trước khi lưu sản phẩm.");
         const product = {
           code: d.code,
           name: d.name,
-          brandName: d.brandName.trim(),
+          brandId: isNewBrand ? null : Number(d.brandChoice),
+          brandName: isNewBrand ? d.brandName.trim() : null,
           materialName: d.materialName.trim(),
-          categoryId: d.categoryId ? Number(d.categoryId) : null,
+          categoryId:
+            d.categoryChoice && d.categoryChoice !== "__new__"
+              ? Number(d.categoryChoice)
+              : null,
           gender: Number(d.gender),
           status: Number(d.status),
           description: d.description,
@@ -131,6 +140,17 @@ window.AdminPages.products = {
           await api("/api/admin/products" + (id ? "/" + id : ""), id ? "PUT" : "POST", product);
       },
     );
+    const brandSelect = $("#editor [name=brandChoice]");
+    const newBrandField = $("#editor [data-brand-new]");
+    const newBrandName = $("#editor [name=brandName]");
+    brandSelect.addEventListener("change", () => {
+      const isNewBrand = brandSelect.value === "__new__";
+      newBrandField.hidden = !isNewBrand;
+      newBrandName.disabled = !isNewBrand;
+      newBrandName.required = isNewBrand;
+      if (isNewBrand) newBrandName.focus();
+      else newBrandName.value = "";
+    });
     const addVariant = (v) => {
       const row = document.createElement("div");
       row.className = "variant";
@@ -150,7 +170,7 @@ window.AdminPages.products = {
       refreshVariantSku(row, p.PRODUCT_CODE);
     };
     photos = bindProductPhotos(p);
-    bindCategorySearch();
+    bindCategoryPicker();
     p.variants.forEach(addVariant);
     if (!p.variants.length) addVariant({});
     $("#fields").onclick = async (e) => {

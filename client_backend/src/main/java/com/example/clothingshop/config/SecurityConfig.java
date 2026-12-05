@@ -44,6 +44,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/auth/me", "/api/addresses/**", "/api/bills/**",
                                   "/api/carts/**", "/api/vouchers", "/api/order-requests/**", "/api/order-requests")
                         .authenticated()
+                        .requestMatchers(HttpMethod.GET, "/api/storefront/banner").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/products/**", "/api/brands/**").permitAll()
                         .anyRequest().permitAll())
                 .oauth2ResourceServer(resourceServer -> resourceServer.jwt(jwt -> jwt

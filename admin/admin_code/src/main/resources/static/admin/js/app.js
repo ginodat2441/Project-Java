@@ -63,7 +63,7 @@ $("#content").onclick = async (e) => {
     const admin = me.roles.some((r) => r.authority === "ROLE_ADMIN");
     $("#user").textContent = me.username + (admin ? " · Quản trị viên" : " · Nhân viên");
     $("#nav").innerHTML = Object.entries(titles)
-      .filter(([k]) => admin || !["accounts", "audit", "shipping"].includes(k))
+      .filter(([k]) => admin || !["accounts", "audit", "shipping", "banner"].includes(k))
       .map(([k, v]) => `<button data-section="${k}">${v}</button>`)
       .join("");
     await load();

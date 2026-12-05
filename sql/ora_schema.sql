@@ -1,8 +1,10 @@
 SET DEFINE OFF;
 WHENEVER SQLERROR EXIT SQL.SQLCODE ROLLBACK;
--- Canonical CLOTHING_SHOP schema and in-place upgrade through the current V014 state.
+-- Canonical CLOTHING_SHOP schema and in-place upgrade through the current V019 state.
 -- Connect as CLOTHING_SHOP, stop application writers, and take a backup before running.
--- Preserves business rows; does not import data dumps or demo/sample data. Oracle DDL commits.
+-- Preserves business rows and does not import data dumps; V015 removes only identified demo rows.
+-- V016-V019 add persistent banner settings, layouts, and independent carousel images per slot.
+-- Oracle DDL commits.
 -- Legacy stock conversion stops when open orders make reservation totals ambiguous.
 
 BEGIN
@@ -7083,3 +7085,8 @@ ON (target.VERSION = source.VERSION)
 WHEN NOT MATCHED THEN
   INSERT (VERSION) VALUES (source.VERSION);
 COMMIT;
+@@migrations/V015__purge_demo_data.sql
+@@migrations/V016__store_banner_settings.sql
+@@migrations/V017__store_banner_layouts.sql
+@@migrations/V018__store_banner_carousel.sql
+@@migrations/V019__store_banner_slot_carousels.sql

@@ -242,8 +242,30 @@ public class BillService {
 
     @Transactional
     public BillView cancel(long customerId, long billId) {
-        getEntity(billId, customerId);
-        throw new BusinessException("Vui lòng gửi yêu cầu hủy kèm lý do và chờ cửa hàng duyệt.");
+        return cancel(customerId, billId, "Khách hàng hủy đơn COD trước khi cửa hàng xác nhận.");
+    }
+
+    @Transactional
+    public BillView cancel(long customerId, long billId, String reason) {
+        Bill bill = repo.lockByIdAndCustomer(billId, customerId)
+                .orElseThrow(() -> new NotFoundException("Không tìm thấy hóa đơn id=" + billId));
+        if (!"COD".equals(bill.paymentMethod()) || bill.status() == null || bill.status() != 0) {
+            throw new BusinessException(
+                    "Chỉ có thể trực tiếp hủy đơn COD khi cửa hàng chưa xác nhận. Vui lòng gửi yêu cầu hủy.");
+        }
+        if (bill.paymentStatus() != null && bill.paymentStatus() != 0) {
+            throw new BusinessException("Đơn đã ghi nhận thanh toán; cửa hàng cần xử lý hoàn tiền trước khi hủy.");
+        }
+        if (repo.cancelUnconfirmedCodOrder(billId, customerId) == 0) {
+            throw new BusinessException("Đơn đã thay đổi hoặc không còn đủ điều kiện hủy. Vui lòng tải lại.");
+        }
+        repo.releaseReservedStockForBill(billId);
+        repo.completePendingCancellationRequests(billId);
+        String note = reason == null || reason.isBlank()
+                ? "Khách hàng hủy đơn COD trước khi cửa hàng xác nhận."
+                : reason.strip();
+        repo.insertHistory(billId, 0, 4, note, null);
+        return get(customerId, billId);
     }
 
     public List<BillHistoryView> history(long customerId, long billId) {

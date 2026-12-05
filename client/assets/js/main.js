@@ -11,8 +11,150 @@
 
   const toranoStyle = document.createElement("link");
   toranoStyle.rel = "stylesheet";
-  toranoStyle.href = "assets/css/torano.css";
+  toranoStyle.href = "assets/css/torano.css?v=20261203-exclusive-nav-filter-ui-v4";
   document.head.append(toranoStyle);
+
+  function navLink(href, label, className = "torano-nav-menu-link") {
+    const link = document.createElement("a");
+    link.className = className;
+    link.href = href;
+    link.textContent = label;
+    return link;
+  }
+
+  function categoryPath(category, categoriesById) {
+    const names = [category.categoryName];
+    const seen = new Set([String(category.id)]);
+    let parentId = category.parentId;
+    while (parentId != null && !seen.has(String(parentId))) {
+      const parent = categoriesById.get(String(parentId));
+      if (!parent) break;
+      seen.add(String(parent.id));
+      names.unshift(parent.categoryName);
+      parentId = parent.parentId;
+    }
+    return names.join(" / ");
+  }
+
+  function showCatalogMenuError(menu, label, retry) {
+    const message = document.createElement("span");
+    message.className = "torano-nav-menu-status";
+    message.setAttribute("role", "status");
+    message.textContent = `Không tải được ${label}.`;
+    const retryButton = document.createElement("button");
+    retryButton.type = "button";
+    retryButton.className = "torano-nav-menu-retry";
+    retryButton.textContent = "Thử lại";
+    retryButton.addEventListener("click", retry);
+    menu.replaceChildren(message, retryButton);
+  }
+
+  async function loadCatalogMenu(type) {
+    const menu = document.querySelector(`[data-nav-menu="${type}"]`);
+    if (!menu) return;
+    const label = type === "categories" ? "danh mục" : "thương hiệu";
+    try {
+      if (!window.ClientStore?.api) throw Error("Client API chưa sẵn sàng.");
+      const result =
+        type === "categories"
+          ? await window.ClientStore.api("/api/products/categories")
+          : await window.ClientStore.api("/api/brands?page=1&size=100");
+      const entries = type === "categories" ? result : result?.items;
+      if (!Array.isArray(entries)) throw Error(`Danh sách ${label} không hợp lệ.`);
+
+      const links = document.createDocumentFragment();
+      links.append(navLink(type === "categories" ? "category.html" : "products.html",
+        type === "categories" ? "Tất cả danh mục" : "Tất cả sản phẩm",
+        "torano-nav-menu-link torano-nav-menu-all"));
+      if (type === "categories") {
+        const categoriesById = new Map(entries.map((entry) => [String(entry.id), entry]));
+        entries.forEach((category) => {
+          if (category.id == null || !category.categoryName) return;
+          const query = new URLSearchParams({ categoryId: String(category.id) });
+          links.append(navLink("products.html?" + query, categoryPath(category, categoriesById)));
+        });
+      } else {
+        entries.forEach((brand) => {
+          if (brand.id == null || !brand.brandName) return;
+          const query = new URLSearchParams({ brandId: String(brand.id) });
+          links.append(navLink("products.html?" + query, brand.brandName));
+        });
+      }
+      if (!entries.length) {
+        const message = document.createElement("span");
+        message.className = "torano-nav-menu-status";
+        message.textContent = `Chưa có ${label} để hiển thị.`;
+        links.append(message);
+      }
+      menu.replaceChildren(links);
+    } catch (error) {
+      console.error(`Không tải được ${label} cho menu điều hướng.`, error);
+      showCatalogMenuError(menu, label, () => loadCatalogMenu(type));
+    }
+  }
+
+  function setupCatalogNavigation(header) {
+    const nav = header.querySelector(".torano-nav");
+    if (!nav) return;
+    const closeMenus = () =>
+      nav.querySelectorAll(".torano-nav-dropdown").forEach((dropdown) => {
+        dropdown.classList.remove("is-open");
+        dropdown.querySelector("[data-nav-toggle]")?.setAttribute("aria-expanded", "false");
+      });
+    let clickedDropdown = null;
+    nav.addEventListener("pointerover", (event) => {
+      if (event.pointerType === "touch") return;
+      const dropdown = event.target.closest(".torano-nav-dropdown");
+      if (dropdown && dropdown === event.relatedTarget?.closest?.(".torano-nav-dropdown")) return;
+      clickedDropdown = null;
+      closeMenus();
+      if (dropdown) {
+        dropdown.classList.add("is-open");
+        dropdown.querySelector("[data-nav-toggle]")?.setAttribute("aria-expanded", "true");
+      }
+    });
+    nav.addEventListener("pointerleave", () => {
+      clickedDropdown = null;
+      closeMenus();
+    });
+    nav.addEventListener("click", (event) => {
+      const toggle = event.target.closest("[data-nav-toggle]");
+      if (toggle) {
+        const dropdown = toggle.closest(".torano-nav-dropdown");
+        const open = clickedDropdown !== dropdown;
+        closeMenus();
+        dropdown.classList.toggle("is-open", open);
+        toggle.setAttribute("aria-expanded", String(open));
+        clickedDropdown = open ? dropdown : null;
+      } else if (event.target.closest(".torano-nav-menu a")) {
+        clickedDropdown = null;
+        closeMenus();
+      }
+    });
+    document.addEventListener("click", (event) => {
+      if (!nav.contains(event.target)) {
+        clickedDropdown = null;
+        closeMenus();
+      }
+    });
+    document.addEventListener("keydown", (event) => {
+      if (event.key !== "Escape") return;
+      const openDropdown = nav.querySelector(".torano-nav-dropdown.is-open");
+      if (!openDropdown) return;
+      const toggle = openDropdown.querySelector("[data-nav-toggle]");
+      clickedDropdown = null;
+      closeMenus();
+      toggle?.focus();
+    });
+
+    const loadMenus = () => {
+      loadCatalogMenu("categories");
+      loadCatalogMenu("brands");
+    };
+    if (document.readyState === "loading")
+      document.addEventListener("DOMContentLoaded", loadMenus, { once: true });
+    else loadMenus();
+  }
 
   function rebuildToranoShell() {
     const file = location.pathname.split("/").pop() || "index.html";
@@ -37,17 +179,34 @@
         <div class="torano-actions">
           <a class="client-guest-actions" href="login-register.html">Đăng nhập</a>
           <a href="account.html" class="account-link">Tài khoản</a>
-          <a href="cart.html" class="torano-cart">Giỏ hàng <b class="badge">0</b></a>
+          <a href="cart.html" class="torano-cart"><span class="torano-cart-label">Giỏ hàng</span> <b class="badge">0</b></a>
         </div>
       </div>
       <nav class="torano-nav" aria-label="Menu chính">
         <div class="torano-nav-inner">
           <a href="index.html" data-nav="index.html">Trang chủ</a>
           <a href="products.html" data-nav="products.html">Sản phẩm</a>
+          <div class="torano-nav-dropdown">
+            <button type="button" class="torano-nav-dropdown-toggle" data-nav-toggle aria-expanded="false" aria-controls="torano-category-menu">
+              Danh mục
+            </button>
+            <div class="torano-nav-menu" id="torano-category-menu" data-nav-menu="categories" aria-label="Danh mục sản phẩm">
+              <span class="torano-nav-menu-status" role="status">Đang tải danh mục…</span>
+            </div>
+          </div>
+          <div class="torano-nav-dropdown">
+            <button type="button" class="torano-nav-dropdown-toggle" data-nav-toggle aria-expanded="false" aria-controls="torano-brand-menu">
+              Thương hiệu
+            </button>
+            <div class="torano-nav-menu" id="torano-brand-menu" data-nav-menu="brands" aria-label="Thương hiệu sản phẩm">
+              <span class="torano-nav-menu-status" role="status">Đang tải thương hiệu…</span>
+            </div>
+          </div>
         </div>
       </nav>`;
     document.body.prepend(header);
     document.body.prepend(promo);
+    setupCatalogNavigation(header);
     document.querySelectorAll(`.torano-nav [data-nav="${file}"]`).forEach((link) => link.classList.add("active"));
 
     const main = document.querySelector("main");
@@ -179,7 +338,230 @@
     document.body.append(footer);
   }
 
+  async function applyBannerOverride() {
+    const hero = document.querySelector(".torano-main .torano-hero");
+    if (!hero) return;
+    try {
+      if (!window.ClientStore?.api) throw Error("Client API chưa sẵn sàng.");
+      const settings = await window.ClientStore.api("/api/storefront/banner");
+      if (settings?.enabled !== true) return;
+      const bannerSlotLabels = ["Ảnh lớn", "Ảnh nhỏ 1", "Ảnh nhỏ 2", "Ảnh nhỏ 3", "Ảnh nhỏ 4"];
+      const layout = settings.layout === "carousel" ? "single" : settings.layout;
+      const slotCount = {
+        single: 1,
+        "large-left-2": 3,
+        "large-left-4": 5,
+      }[layout];
+      let slotImageUrls;
+      if (settings.layout === "carousel") {
+        const legacyCarouselUrls = Array.isArray(settings.imageUrls)
+          ? settings.imageUrls.filter((url) => typeof url === "string" && url.trim())
+          : [];
+        slotImageUrls = [legacyCarouselUrls, [], [], [], []];
+      } else if (Array.isArray(settings.slotImageUrls)) {
+        slotImageUrls = settings.slotImageUrls;
+      } else {
+        slotImageUrls = Array.isArray(settings.imageUrls)
+          ? settings.imageUrls.map((url) =>
+              typeof url === "string" && url.trim() ? [url] : [],
+            )
+          : [];
+      }
+      if (
+        !slotCount ||
+        !Array.isArray(slotImageUrls) ||
+        slotImageUrls.length < slotCount ||
+        slotImageUrls
+          .slice(0, slotCount)
+          .some(
+            (urls) =>
+              !Array.isArray(urls) ||
+              urls.length < 1 ||
+              urls.length > 10 ||
+              urls.some((url) => typeof url !== "string" || !url.trim()),
+          )
+      )
+        throw Error("Cấu hình ảnh banner không đầy đủ.");
+
+      const replacement = document.createElement("section");
+      replacement.className =
+        layout === "single"
+          ? "torano-hero torano-hero--image"
+          : `torano-hero torano-hero--mosaic torano-hero--${layout}`;
+      replacement.setAttribute("aria-label", "Banner trang chủ");
+      const imageLoads = [];
+      const startCarousels = [];
+      const createBannerImage = (url, slotIndex, imageIndex) => {
+        const image = document.createElement("img");
+        image.alt = `Ảnh ${imageIndex + 1} trong ${bannerSlotLabels[slotIndex]}`;
+        imageLoads.push(
+          new Promise((resolve, reject) => {
+            image.addEventListener("load", resolve, { once: true });
+            image.addEventListener(
+              "error",
+              () => reject(Error(`Không tải được ảnh trong vùng ${slotIndex + 1}.`)),
+              { once: true },
+            );
+          }),
+        );
+        image.src = url;
+        return image;
+      };
+      const createSlotContent = (slotIndex) => {
+        const urls = slotImageUrls[slotIndex];
+        if (urls.length === 1) return createBannerImage(urls[0], slotIndex, 0);
+
+        const viewport = document.createElement("div");
+        viewport.className = "torano-carousel-viewport";
+        viewport.dataset.slotIndex = String(slotIndex + 1);
+        viewport.setAttribute("aria-roledescription", "carousel");
+        viewport.setAttribute("aria-label", `Carousel ${bannerSlotLabels[slotIndex]}`);
+        const track = document.createElement("div");
+        track.className = "torano-carousel-track";
+        track.dataset.activeIndex = "0";
+        track.setAttribute("aria-live", "off");
+        const slides = [];
+        const dots = [];
+        let activeIndex = 0;
+        let interval = 0;
+        const pauseReasons = new Set();
+        const reducedMotion =
+          window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
+        const showSlide = (index) => {
+          activeIndex = (index + urls.length) % urls.length;
+          track.dataset.activeIndex = String(activeIndex);
+          slides.forEach((slide, slideIndex) =>
+            slide.setAttribute("aria-hidden", String(slideIndex !== activeIndex)),
+          );
+          dots.forEach((dot, dotIndex) =>
+            dot.setAttribute("aria-pressed", String(dotIndex === activeIndex)),
+          );
+        };
+        const stopCarousel = () => {
+          if (interval) window.clearInterval(interval);
+          interval = 0;
+        };
+        const runCarousel = () => {
+          if (reducedMotion || document.hidden || pauseReasons.size || interval) return;
+          interval = window.setInterval(() => showSlide(activeIndex + 1), 5000);
+        };
+        const pause = (reason) => {
+          pauseReasons.add(reason);
+          stopCarousel();
+        };
+        const resume = (reason) => {
+          pauseReasons.delete(reason);
+          runCarousel();
+        };
+
+        urls.forEach((url, imageIndex) => {
+          const slide = document.createElement("div");
+          slide.className = "torano-carousel-slide";
+          slide.setAttribute("role", "group");
+          slide.setAttribute("aria-label", `Ảnh ${imageIndex + 1} trên ${urls.length}`);
+          slide.setAttribute("aria-hidden", String(imageIndex !== 0));
+          slide.append(createBannerImage(url, slotIndex, imageIndex));
+          slides.push(slide);
+          track.append(slide);
+
+          const dot = document.createElement("button");
+          dot.type = "button";
+          dot.className = "torano-carousel-dot";
+          dot.setAttribute("aria-label", `Hiển thị ảnh ${imageIndex + 1}`);
+          dot.setAttribute("aria-pressed", String(imageIndex === 0));
+          dot.addEventListener("click", () => showSlide(imageIndex));
+          dots.push(dot);
+        });
+
+        const controls = document.createElement("div");
+        controls.className = "torano-carousel-controls";
+        const arrows = document.createElement("div");
+        arrows.className = "torano-carousel-arrows";
+        const previous = document.createElement("button");
+        previous.type = "button";
+        previous.className = "torano-carousel-arrow";
+        previous.setAttribute("aria-label", "Ảnh trước");
+        previous.textContent = "‹";
+        previous.addEventListener("click", () => showSlide(activeIndex - 1));
+        const next = document.createElement("button");
+        next.type = "button";
+        next.className = "torano-carousel-arrow";
+        next.setAttribute("aria-label", "Ảnh tiếp theo");
+        next.textContent = "›";
+        next.addEventListener("click", () => showSlide(activeIndex + 1));
+        arrows.append(previous, next);
+        const indicators = document.createElement("div");
+        indicators.className = "torano-carousel-dots";
+        dots.forEach((dot) => indicators.append(dot));
+        controls.append(arrows, indicators);
+        viewport.append(track, controls);
+        viewport.addEventListener("mouseenter", () => pause("pointer"));
+        viewport.addEventListener("mouseleave", () => resume("pointer"));
+        viewport.addEventListener("focusin", () => pause("focus"));
+        viewport.addEventListener("focusout", (event) => {
+          if (!viewport.contains(event.relatedTarget)) resume("focus");
+        });
+        document.addEventListener("visibilitychange", () => {
+          if (document.hidden) pause("hidden");
+          else resume("hidden");
+        });
+        startCarousels.push(runCarousel);
+        return viewport;
+      };
+
+      if (layout === "single") {
+        replacement.append(createSlotContent(0));
+      } else {
+        const mainImage = document.createElement("div");
+        mainImage.className = "torano-banner-main";
+        mainImage.append(createSlotContent(0));
+        const sideImages = document.createElement("div");
+        sideImages.className = "torano-banner-cells";
+        for (let index = 1; index < slotCount; index++) {
+          const cell = document.createElement("div");
+          cell.className = "torano-banner-cell";
+          cell.append(createSlotContent(index));
+          sideImages.append(cell);
+        }
+        replacement.append(mainImage, sideImages);
+      }
+
+      await Promise.all(imageLoads);
+      if (hero.isConnected) {
+        hero.replaceWith(replacement);
+        const fitBannerToViewport = () => {
+          if (window.matchMedia("(max-width: 700px)").matches) {
+            replacement.style.removeProperty("--torano-banner-available-height");
+          } else {
+            const top = replacement.getBoundingClientRect().top + window.scrollY;
+            const availableHeight = Math.max(0, window.innerHeight - top);
+            replacement.style.setProperty(
+              "--torano-banner-available-height",
+              `${availableHeight}px`,
+            );
+          }
+          replacement.querySelectorAll(".torano-banner-cell").forEach((cell) => {
+            const content = cell.firstElementChild;
+            if (!content) return;
+            const bounds = cell.getBoundingClientRect();
+            const size = Math.min(bounds.width, bounds.height);
+            content.style.width = `${size}px`;
+            content.style.height = `${size}px`;
+          });
+        };
+        fitBannerToViewport();
+        window.addEventListener("resize", fitBannerToViewport, { passive: true });
+        startCarousels.forEach((start) => start());
+      }
+    } catch (error) {
+      console.error("Không tải được banner thay thế; giữ banner mặc định.", error);
+    }
+  }
+
   rebuildToranoShell();
+  if (document.readyState === "loading")
+    document.addEventListener("DOMContentLoaded", applyBannerOverride, { once: true });
+  else applyBannerOverride();
 
   function keepFilterInSidebar() {
     const sidebar = document.querySelector("#category-header");

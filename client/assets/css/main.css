@@ -14,9 +14,9 @@
 --------------------------------------------------------------*/
 /* Fonts */
 :root {
-  --default-font: "Roboto",  system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", "Liberation Sans", sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
-  --heading-font: "Nunito",  sans-serif;
-  --nav-font: "Poppins",  sans-serif;
+  --default-font: "Be Vietnam Pro", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --heading-font: "Be Vietnam Pro", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --nav-font: "Be Vietnam Pro", system-ui, -apple-system, "Segoe UI", sans-serif;
 }
 
 /* Global Colors - The following color variables are used throughout the website. Updating them here will change the color scheme of the entire website */
@@ -3987,6 +3987,7 @@ section,
 --------------------------------------------------------------*/
 .category-product-list {
   padding: 0 0 40px 0;
+  background-color: var(--background-color);
 }
 
 .category-product-list .product-box {

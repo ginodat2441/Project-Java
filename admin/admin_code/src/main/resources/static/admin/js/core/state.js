@@ -13,6 +13,7 @@ const titles = {
   reports: "Thống kê doanh thu",
   accounts: "Tài khoản",
   categories: "Danh mục",
+  banner: "Banner trang chủ",
   products: "Sản phẩm",
   vouchers: "Voucher",
   orders: "Đơn hàng",
