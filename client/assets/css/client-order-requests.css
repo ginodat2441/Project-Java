@@ -1,8 +1,8 @@
-.client-order-support { margin-top:1rem;padding-top:1rem;border-top:1px solid #dfe6ee;text-align:left; }
-.order-request-status { padding:1rem;background:#f3f6fa;border-radius:12px;color:#29465f;overflow-wrap:anywhere; }
-.order-request-status[data-state=PENDING] { background:#fff6e6;color:#785019; }
-.order-request-status[data-state=APPROVED] { background:#edf7f1;color:#22613d; }
-.order-request-status[data-state=REJECTED] { background:#fbedef;color:#8d303f; }
+.client-order-support { margin-top:1rem;padding-top:1rem;border-top:1px solid #dfe6ee;text-align:left;background:transparent; }
+.order-request-status { padding:1rem;background:transparent;border-radius:12px;color:#29465f;overflow-wrap:anywhere; }
+.order-request-status[data-state=PENDING] { background:transparent;color:#785019; }
+.order-request-status[data-state=APPROVED] { background:transparent;color:#22613d; }
+.order-request-status[data-state=REJECTED] { background:transparent;color:#8d303f; }
 .order-request-status p { margin:.5rem 0;white-space:pre-line; }
 .order-support-actions { display:flex;flex-wrap:wrap;gap:.75rem;margin-top:1rem; }
 .order-support-note { font-size:.9rem;line-height:1.7;color:#4f647a;margin-top:.75rem; }

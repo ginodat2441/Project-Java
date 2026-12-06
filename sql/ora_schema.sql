@@ -1,8 +1,10 @@
 SET DEFINE OFF;
 WHENEVER SQLERROR EXIT SQL.SQLCODE ROLLBACK;
--- Canonical CLOTHING_SHOP schema and in-place upgrade through the current V014 state.
+-- Canonical CLOTHING_SHOP schema and in-place upgrade through the current V019 state.
 -- Connect as CLOTHING_SHOP, stop application writers, and take a backup before running.
--- Preserves business rows; does not import data dumps or demo/sample data. Oracle DDL commits.
+-- Preserves business rows and does not import data dumps; V015 removes only identified demo rows.
+-- V016-V019 add persistent banner settings, layouts, and independent carousel images per slot.
+-- Oracle DDL commits.
 -- Legacy stock conversion stops when open orders make reservation totals ambiguous.
 
 BEGIN
@@ -6624,6 +6626,22 @@ BEGIN
      INSERT (ROLE_CODE, ROLE_NAME, DESCRIPTION, DELETE_FLAG)
      VALUES ('CUSTOMER', N'Khách hàng', N'Người dùng mua hàng trên website', 0);
 
+  MERGE INTO "CLOTHING_SHOP"."MANAGER_ROLE" target
+  USING (
+    SELECT 'ADMIN' AS ROLE_CODE, N'Quản trị viên' AS ROLE_NAME,
+           N'Toàn quyền quản trị cửa hàng' AS DESCRIPTION FROM DUAL
+    UNION ALL
+    SELECT 'STAFF', N'Nhân viên', N'Quản lý cửa hàng theo quyền được phân' FROM DUAL
+  ) source
+     ON (target.ROLE_CODE = source.ROLE_CODE)
+   WHEN MATCHED THEN
+     UPDATE SET target.ROLE_NAME = source.ROLE_NAME,
+                target.DESCRIPTION = source.DESCRIPTION,
+                target.DELETE_FLAG = 0
+   WHEN NOT MATCHED THEN
+     INSERT (ROLE_CODE, ROLE_NAME, DESCRIPTION, DELETE_FLAG)
+     VALUES (source.ROLE_CODE, source.ROLE_NAME, source.DESCRIPTION, 0);
+
   EXECUTE IMMEDIATE q'~INSERT INTO PRODUCT_IMAGE (PRODUCT_ID, IMAGE_URL, IS_COVER)
     SELECT p.ID, p.THUMBNAIL_URL, 1
       FROM PRODUCT p
@@ -7083,3 +7101,8 @@ ON (target.VERSION = source.VERSION)
 WHEN NOT MATCHED THEN
   INSERT (VERSION) VALUES (source.VERSION);
 COMMIT;
+@@migrations/V015__purge_demo_data.sql
+@@migrations/V016__store_banner_settings.sql
+@@migrations/V017__store_banner_layouts.sql
+@@migrations/V018__store_banner_carousel.sql
+@@migrations/V019__store_banner_slot_carousels.sql

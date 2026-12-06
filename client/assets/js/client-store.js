@@ -109,6 +109,7 @@
   const pendingVoucherKey = 'clothingShopPendingVoucher';
   let customer = null,
     cart = { items: [], totalQuantity: 0, subtotal: 0 },
+    catalogProductsPromise = null,
     identityError = null;
   const imageUrl = (value) => {
     if (!value) return '';
@@ -366,9 +367,28 @@
   }
   function badges() {
     $$(
-      '.header-actions a[href*="cart.html"] .badge, .header-actions a[href*="cart.html"] .cart-count',
+      '.header-actions a[href*="cart.html"] .badge, .header-actions a[href*="cart.html"] .cart-count, .torano-cart .badge',
     ).forEach((n) => (n.textContent = cart.totalQuantity || 0));
     $$('.header-actions a[href*="wishlist"] .badge').forEach((n) => (n.textContent = '0'));
+  }
+  function wiggleCartLabel() {
+    const cartLink = $('.torano-cart');
+    let label = $('.torano-cart-label', cartLink);
+    if (!label && cartLink) {
+      const text = [...cartLink.childNodes].find(
+        (node) => node.nodeType === Node.TEXT_NODE && node.textContent.trim(),
+      );
+      if (text) {
+        label = document.createElement('span');
+        label.className = 'torano-cart-label';
+        label.textContent = text.textContent.trim();
+        text.replaceWith(label, document.createTextNode(' '));
+      }
+    }
+    if (!label) return;
+    label.classList.remove('torano-cart-label-wiggle');
+    void label.offsetWidth;
+    label.classList.add('torano-cart-label-wiggle');
   }
   function header() {
     $$('a[href="product-details.html"]').forEach((link) => (link.href = 'products.html'));
@@ -414,6 +434,20 @@
   const productLink = (id) => 'product-details.html?id=' + encodeURIComponent(id);
   function fillCard(card, product) {
     card.dataset.productId = product.id;
+    card.tabIndex = 0;
+    card.setAttribute('aria-label', `Xem chi tiết ${product.productName}`);
+    if (!card.dataset.productCardNavigation) {
+      card.dataset.productCardNavigation = 'true';
+      card.addEventListener('click', (event) => {
+        if (event.target.closest('a,button,input,select,textarea,[role="button"]')) return;
+        location.assign(productLink(card.dataset.productId));
+      });
+      card.addEventListener('keydown', (event) => {
+        if (event.key !== 'Enter' || event.target !== card) return;
+        event.preventDefault();
+        location.assign(productLink(card.dataset.productId));
+      });
+    }
     card.removeAttribute('data-aos');
     card.classList.add('aos-animate');
     card.style.position = 'relative';
@@ -498,7 +532,8 @@
     if (keyword) qs.set('keyword', keyword);
     for (const key of ['brandId', 'gender', 'categoryId', 'sort'])
       if (query.has(key)) qs.set(key, query.get(key));
-    const data = await api('/api/products?' + qs);
+    catalogProductsPromise = api('/api/products?' + qs);
+    const data = await catalogProductsPromise;
     let mainIndex = 0;
     templates.forEach(({ node }, i) => {
       const index = node.closest('main') ? mainIndex++ : i % Math.max(1, data.items.length);
@@ -660,6 +695,32 @@
     pagination.append(document.createTextNode(`Trang ${page}/${pages} · ${data.total} sản phẩm`));
     if (!pagination.isConnected) $('main').append(pagination);
   }
+  function renderRelatedProducts(products, currentProductId) {
+    const section = $('#related-products');
+    const grid = $('#related-product-grid');
+    if (!section || !grid) return;
+    const suggestions = products
+      .filter((product) => Number(product.id) !== currentProductId)
+      .slice(0, 4);
+    if (!suggestions.length) {
+      section.hidden = true;
+      return;
+    }
+    grid.replaceChildren();
+    for (const product of suggestions) {
+      const card = document.createElement('article');
+      card.className = 'product-card';
+      card.setAttribute('role', 'listitem');
+      card.innerHTML =
+        '<div class="product-image"><img class="main-img" loading="lazy" alt=""></div>' +
+        '<div class="product-info"><span class="product-category"></span>' +
+        '<h5 class="product-title"></h5><div class="price"></div>' +
+        '<a class="client-related-product-link">Xem chi tiết <i class="bi bi-arrow-right" aria-hidden="true"></i></a></div>';
+      fillCard(card, product);
+      grid.append(card);
+    }
+    section.hidden = false;
+  }
   async function detail() {
     const host = $('#product-details') || $('main');
     const info = $('.product-info', host);
@@ -683,6 +744,12 @@
       api('/api/products/' + id + '/details'),
       api('/api/products/' + id + '/images'),
     ]);
+    try {
+      const catalog = await catalogProductsPromise;
+      renderRelatedProducts(catalog.items || [], id);
+    } catch {
+      $('#related-products')?.setAttribute('hidden', '');
+    }
     $('.product-title', info).textContent = product.productName;
     $('.product-category', info).textContent = 'Quần áo';
     $('.product-short-description', info).textContent =
@@ -804,22 +871,12 @@
       });
       await refreshCart();
       badges();
-      addedToCartDialog(product.productName);
+      message($('main'), `Đã thêm ${product.productName} vào giỏ hàng.`);
+      wiggleCartLabel();
     };
     add.onclick = () => action(add, () => addItem(false));
     buy.onclick = () => action(buy, () => addItem(true));
     sync();
-  }
-  function addedToCartDialog(productName) {
-    document.getElementById('client-added-dialog')?.remove();
-    const dialog = document.createElement('dialog');
-    dialog.id = 'client-added-dialog'; dialog.className = 'client-added-dialog';
-    dialog.setAttribute('aria-labelledby', 'client-added-title');
-    dialog.setAttribute('aria-describedby', 'client-added-description');
-    dialog.innerHTML = `<h2 id="client-added-title">Đã thêm sản phẩm vào giỏ hàng</h2><p id="client-added-description">${esc(productName)} đã được lưu vào giỏ hàng của bạn.</p><div class="client-dialog-actions"><button type="button" class="btn btn-outline-primary" autofocus>Xem tiếp sản phẩm</button><a class="btn btn-primary" href="cart.html">Đi đến trang giỏ hàng</a></div>`;
-    $('button', dialog).onclick = () => dialog.close();
-    dialog.addEventListener('close', () => dialog.remove());
-    document.body.append(dialog); dialog.showModal();
   }
   function selectedCartIds() {
     const allowed = new Set(cart.items.map((line) => line.productDetailId));
@@ -1151,7 +1208,7 @@
             }
           });
         orders.append(node);
-        window.ClientOrderRequests?.mount(node,order,async()=>{orderData=await api('/api/bills');drawOrders();});
+          window.ClientOrderRequests?.mount(node,order,async()=>{orderData=await api('/api/bills');drawOrders();});
       }
       if (!orders.children.length) message(orders, 'Bạn chưa có đơn hàng phù hợp.');
     };

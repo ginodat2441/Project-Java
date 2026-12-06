@@ -10,6 +10,7 @@
     "admin/js/pages/dashboard/editor-list.js",
     "admin/js/pages/categories/editor-list.js",
     "admin/js/pages/products/editor-list.js",
+    "admin/js/pages/banner/editor-list.js",
     "admin/js/pages/vouchers/editor-list.js",
     "admin/js/pages/accounts/editor-list.js",
     "admin/js/pages/orders/editor-list.js",

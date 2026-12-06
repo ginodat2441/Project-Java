@@ -52,7 +52,19 @@ public class ImageService {
   public long upload(long product, Long color, MultipartFile file, long actor) throws IOException {
     queries.findProduct("i", product);
     if (color != null) queries.findColor("i", color);
-    if (file.isEmpty() || file.getSize() > 5 * 1024 * 1024)
+    String url = uploadToCloudinary(validateImage(file), "clothing-shop/products");
+    long id = queries.insertProductImage("p", product, "c", color, "u", url);
+    db.audit(actor, "UPLOAD", "PRODUCT_IMAGE", id);
+    return id;
+  }
+
+  @Transactional
+  public String uploadBanner(MultipartFile file) throws IOException {
+    return uploadToCloudinary(validateImage(file), "clothing-shop/banners");
+  }
+
+  private byte[] validateImage(MultipartFile file) throws IOException {
+    if (file == null || file.isEmpty() || file.getSize() > 5 * 1024 * 1024)
       throw new BusinessException("Mỗi ảnh phải từ 1 byte đến 5 MB");
     byte[] bytes = file.getBytes();
     extension(bytes);
@@ -73,6 +85,10 @@ public class ImageService {
     } catch (javax.imageio.IIOException e) {
       throw new BusinessException("Nội dung ảnh bị lỗi");
     }
+    return bytes;
+  }
+
+  private String uploadToCloudinary(byte[] bytes, String folder) {
     if (cloudName.isBlank() || apiKey.isBlank() || apiSecret.isBlank())
       throw new ResponseStatusException(
           HttpStatus.SERVICE_UNAVAILABLE, "Cloudinary chưa được cấu hình trên máy chủ");
@@ -85,10 +101,7 @@ public class ImageService {
       uploaded =
           cloudinary
               .uploader()
-              .upload(
-                  bytes,
-                  ObjectUtils.asMap(
-                      "folder", "clothing-shop/products", "resource_type", "image"));
+              .upload(bytes, ObjectUtils.asMap("folder", folder, "resource_type", "image"));
     } catch (IOException e) {
       throw new ResponseStatusException(
           HttpStatus.BAD_GATEWAY, "Không thể tải ảnh lên Cloudinary", e);
@@ -119,9 +132,7 @@ public class ImageService {
                   }
               }
             });
-    long id = queries.insertProductImage("p", product, "c", color, "u", url);
-    db.audit(actor, "UPLOAD", "PRODUCT_IMAGE", id);
-    return id;
+    return url;
   }
 
   static String extension(byte[] b) {

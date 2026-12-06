@@ -271,3 +271,88 @@ test('Editing a product has no stock input and preserves existing stock in the u
  w.eval(readAsset('admin.js'));await waitFor(()=>d.querySelector('[data-section=products]'));d.querySelector('[data-section=products]').click();await waitFor(()=>d.querySelector('[data-action=edit]'));d.querySelector('[data-action=edit]').click();await waitFor(()=>d.querySelector('.variant'));
  assert.equal(d.querySelector('#editor [name=quantity]'),null);d.querySelector('[name=price]').value='259000';d.querySelector('#editor').dispatchEvent(new w.Event('submit',{cancelable:true}));await waitFor(()=>saved);assert.equal(saved.variants[0].quantity,7);assert.equal(saved.variants[0].price,259000);await waitFor(()=>!d.querySelector('#dialog').open&&!d.querySelector('#editor footer button').disabled&&d.querySelector('#content [data-action=edit]'));dom.window.close();
 });
+
+test('Admin saves independent image carousels per slot and preserves them when disabled',async()=>{
+ const dom=new JSDOM(fs.readFileSync(path.join(staticRoot,'admin/index.html'),'utf8'),{url:'http://localhost/admin',runScripts:'outside-only'}),w=dom.window,d=w.document;
+ w.URL.createObjectURL=()=>'/banner-preview.png';w.URL.revokeObjectURL=()=>{};
+ let settings={enabled:false,layout:'single',imageUrls:[null,null,null,null,null],slotImageUrls:[[],[],[],[],[]]};const saves=[];
+ w.fetch=async(url,options={})=>{
+  if(url==='/api/csrf')return response({token:'test',headerName:'X-XSRF-TOKEN'});
+  if(url==='/api/admin/me')return response({username:'qa',roles:[{authority:'ROLE_ADMIN'}]});
+  if(url==='/api/admin/lookups')return response({brands:[],materials:[],colors:[],categories:[]});
+  if(url.startsWith('/api/admin/dashboard'))return response({revenue:[],statuses:[],topProducts:[],lowStock:[]});
+  if(url==='/api/admin/store/banner'&&options.method==='PUT'){
+   const body=options.body;saves.push(body);
+   const slotImageUrls=settings.slotImageUrls.map((images,slot)=>images.filter((_,index)=>!body.getAll(`removeSlot${slot+1}`).includes(String(index+1))));
+   for(let slot=1;slot<=5;slot++)
+    body.getAll(`slot${slot}Files`).forEach((_,index)=>slotImageUrls[slot-1].push(`/uploaded-${slot}-${index+1}.png`));
+   const imageUrls=slotImageUrls.map(images=>images[0]||null);
+   settings={enabled:body.get('enabled')==='true',layout:body.get('layout'),imageUrls,slotImageUrls};
+   return response(settings);
+  }
+  if(url==='/api/admin/store/banner')return response(settings);
+  throw Error('Unexpected '+url);
+ };
+ w.eval(readAsset('admin.js'));await waitFor(()=>d.querySelector('[data-section=banner]'));
+ d.querySelector('[data-section=banner]').click();await waitFor(()=>d.querySelector('#banner-enabled'));
+ const layout=d.querySelector('#banner-layout');
+ assert.equal(d.querySelectorAll('[data-banner-slot-card]:not([hidden])').length,1);
+ layout.value='large-left-2';layout.dispatchEvent(new w.Event('change',{bubbles:true}));
+ assert.equal(d.querySelectorAll('[data-banner-slot-card]:not([hidden])').length,3);
+ layout.value='large-left-4';layout.dispatchEvent(new w.Event('change',{bubbles:true}));
+ assert.equal(d.querySelectorAll('[data-banner-slot-card]:not([hidden])').length,5);
+ for(let index=1;index<=5;index++){
+  const picker=d.querySelector(`[data-banner-files="${index}"]`);
+  const files=index<=2
+   ?[new w.File([`banner-${index}-1`],`banner-${index}-1.png`,{type:'image/png'}),new w.File([`banner-${index}-2`],`banner-${index}-2.png`,{type:'image/png'})]
+   :[new w.File([`banner-${index}-1`],`banner-${index}-1.png`,{type:'image/png'})];
+  Object.defineProperty(picker,'files',{configurable:true,value:files});
+  picker.dispatchEvent(new w.Event('change',{bubbles:true}));
+  assert.equal(d.querySelectorAll(`[data-banner-new-list="${index}"] img`).length,files.length);
+ }
+ d.querySelector('#banner-enabled').checked=true;const enableButton=d.querySelector('[data-action=save]');enableButton.click();
+ await waitFor(()=>saves.length===1&&!enableButton.isConnected);
+ assert.equal(saves[0].get('enabled'),'true');assert.equal(saves[0].get('layout'),'large-left-4');
+ assert.equal(saves[0].getAll('slot1Files').length,2);assert.equal(saves[0].getAll('slot2Files').length,2);
+ assert.deepEqual(settings.slotImageUrls[0],['/uploaded-1-1.png','/uploaded-1-2.png']);
+ assert.deepEqual(settings.slotImageUrls[1],['/uploaded-2-1.png','/uploaded-2-2.png']);
+ assert.equal(settings.slotImageUrls[2].length,1);assert.equal(settings.slotImageUrls[4].length,1);
+ d.querySelector('[data-remove-banner-image="1"][data-image-index="0"]').click();
+ const saveRemoval=d.querySelector('[data-action=save]');saveRemoval.click();
+ await waitFor(()=>saves.length===2&&!saveRemoval.isConnected);
+ assert.deepEqual(saves[1].getAll('removeSlot1'),['1']);
+ assert.deepEqual(settings.slotImageUrls[0],['/uploaded-1-2.png']);
+ d.querySelector('#banner-enabled').checked=false;const disableButton=d.querySelector('[data-action=save]');disableButton.click();
+ await waitFor(()=>saves.length===3&&!disableButton.isConnected);
+ assert.equal(saves[2].get('enabled'),'false');assert.equal(saves[2].get('layout'),'large-left-4');
+ assert.deepEqual(settings.slotImageUrls[0],['/uploaded-1-2.png']);
+ assert.equal(settings.slotImageUrls[1].length,2);
+ dom.window.close();
+});
+
+test('Client runs independent carousels for each banner slot',async()=>{
+ const dom=new JSDOM('<!doctype html><body data-client-store="true"><main><section class="torano-hero">Default</section></main><a class="scroll-top" href="#"></a></body>',{url:'http://localhost/index.html',runScripts:'outside-only',pretendToBeVisual:true}),w=dom.window,d=dom.window.document;
+ w.ClientStore={api:async path=>path==='/api/storefront/banner'?{enabled:true,layout:'large-left-2',imageUrls:['/big-1.png','/small1-1.png','/small2-1.png'],slotImageUrls:[['/big-1.png','/big-2.png'],['/small1-1.png','/small1-2.png'],['/small2-1.png','/small2-2.png'],[],[]]}:path==='/api/products/categories'?[]:{items:[]}};
+ w.fetch=async()=>response([]);
+ w.AOS={init:()=>{}};
+ w.GLightbox=()=>({});
+ w.PureCounter=class {};
+ const intervals=[];const cleared=[];
+ w.setInterval=(callback,delay)=>{intervals.push({callback,delay});return intervals.length;};
+ w.clearInterval=id=>cleared.push(id);
+ w.matchMedia=()=>({matches:false});
+ Object.defineProperty(w.HTMLImageElement.prototype,'src',{configurable:true,get(){return this.getAttribute('src');},set(value){this.setAttribute('src',value);w.queueMicrotask(()=>this.dispatchEvent(new w.Event('load')));}});
+ w.eval(fs.readFileSync(path.resolve(__dirname,'../../client/assets/js/main.js'),'utf8'));
+ d.dispatchEvent(new w.Event('DOMContentLoaded',{bubbles:true}));
+ await waitFor(()=>d.querySelector('.torano-hero--mosaic'));
+ assert.equal(d.querySelectorAll('.torano-carousel-viewport').length,3);
+ assert.equal(intervals.length,3);assert.ok(intervals.every(interval=>interval.delay===5000));
+ const tracks=[...d.querySelectorAll('.torano-carousel-track')];
+ intervals[0].callback();assert.equal(tracks[0].dataset.activeIndex,'1');assert.equal(tracks[1].dataset.activeIndex,'0');
+ d.querySelector('[data-slot-index="2"] [aria-label="Ảnh tiếp theo"]').click();
+ assert.equal(tracks[0].dataset.activeIndex,'1');assert.equal(tracks[1].dataset.activeIndex,'1');
+ const smallSlot=d.querySelector('.torano-carousel-viewport[data-slot-index="2"]');
+ smallSlot.dispatchEvent(new w.Event('mouseenter'));assert.deepEqual(cleared,[2]);
+ smallSlot.dispatchEvent(new w.Event('mouseleave'));assert.equal(intervals.length,4);
+ dom.window.close();
+});

@@ -17,7 +17,8 @@ $javaCmd = if ($env:JAVA_HOME) { Join-Path $env:JAVA_HOME 'bin/java.exe' } else 
 $mavenCmd = if (Get-Command mvn -ErrorAction SilentlyContinue) { 'mvn' } else { Join-Path $projectRoot '.local/apache-maven-3.9.9/bin/mvn.cmd' }
 $localEnv = Join-Path $projectRoot '.vscode/oracle-local.env'
 $localFiles = @((Join-Path $projectRoot 'backend_java/src/main/resources/application.properties'),
-    $localEnv, (Join-Path $projectRoot '.vscode/viettel-local.env'))
+    $localEnv, (Join-Path $projectRoot '.vscode/viettel-local.env'),
+    (Join-Path $projectRoot '.env'))
 function Import-ShopLocalEnv {
 foreach($localEnv in $localFiles){
 if (Test-Path -LiteralPath $localEnv) {

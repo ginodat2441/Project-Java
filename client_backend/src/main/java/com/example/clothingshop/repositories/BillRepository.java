@@ -258,6 +258,27 @@ public class BillRepository {
         }
     }
 
+    public int cancelUnconfirmedCodOrder(long billId, long customerId) {
+        return sql.update("""
+                UPDATE BILL
+                   SET STATUS = 4
+                 WHERE ID = :billId AND CUSTOMER_ID = :customerId
+                   AND STATUS = 0 AND PAYMENT_METHOD = 'COD'
+                   AND NVL(PAYMENT_STATUS, 0) = 0 AND DISPATCHED = 0
+                   AND DELETE_FLAG = 0
+                """, Map.of("billId", billId, "customerId", customerId));
+    }
+
+    public void completePendingCancellationRequests(long billId) {
+        sql.update("""
+                UPDATE BILL_CUSTOMER_REQUEST
+                   SET STATUS = 'APPROVED',
+                       RESPONSE_NOTE = 'Đơn đã được khách hàng hủy trực tiếp trước khi cửa hàng xác nhận.',
+                       REVIEWED_AT = LOCALTIMESTAMP
+                 WHERE BILL_ID = :billId AND REQUEST_TYPE = 'CANCEL' AND STATUS = 'PENDING'
+                """, Map.of("billId", billId));
+    }
+
     public int updateCashPaymentStatus(long billId, int oldPaymentStatus, int newPaymentStatus) {
         return sql.update("""
                 UPDATE BILL

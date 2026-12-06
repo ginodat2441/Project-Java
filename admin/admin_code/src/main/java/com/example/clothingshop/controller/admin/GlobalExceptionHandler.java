@@ -96,4 +96,14 @@ public class GlobalExceptionHandler {
     return ResponseEntity.badRequest()
         .body(ApiResponse.error("Dữ liệu gửi lên không hợp lệ."));
   }
+
+  @ExceptionHandler(Exception.class)
+  public ResponseEntity<ApiResponse<Void>> unexpected(Exception e, HttpServletRequest request) {
+    logger.error(
+        "Unhandled request failure for {} {}", request.getMethod(), request.getRequestURI(), e);
+    String fallback = "GET".equals(request.getMethod())
+        ? "Không tải được dữ liệu. Vui lòng thử lại sau."
+        : "Không xử lý được dữ liệu. Vui lòng thử lại sau.";
+    return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(ApiResponse.error(fallback));
+  }
 }

@@ -6,7 +6,10 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location -LiteralPath $root
 $localConfig = Join-Path $root 'backend_java/src/main/resources/application.properties'
-$envFile = Join-Path $root '.vscode/oracle-local.env'
+$envFiles = @(
+    (Join-Path $root '.vscode/oracle-local.env'),
+    (Join-Path $root '.env')
+)
 function Import-LocalEnvironment($file, [switch]$SkipShipping) {
     foreach ($line in Get-Content -LiteralPath $file -Encoding UTF8) {
         if ($line -match '^\s*([A-Z][A-Z0-9_]*)\s*=(.*)$') {
@@ -15,7 +18,11 @@ function Import-LocalEnvironment($file, [switch]$SkipShipping) {
         }
     }
 }
-if (Test-Path -LiteralPath $envFile -PathType Leaf) { Import-LocalEnvironment $envFile -SkipShipping }
+foreach ($envFile in $envFiles) {
+    if (Test-Path -LiteralPath $envFile -PathType Leaf) {
+        Import-LocalEnvironment $envFile -SkipShipping
+    }
+}
 if (-not $env:SPRING_DATASOURCE_PASSWORD) {
     throw 'Missing SPRING_DATASOURCE_PASSWORD in local configuration.'
 }

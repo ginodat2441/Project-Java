@@ -1,0 +1,108 @@
+SET DEFINE OFF;
+SET SERVEROUTPUT ON;
+WHENEVER SQLERROR EXIT SQL.SQLCODE ROLLBACK;
+
+-- Run manually as CLOTHING_SHOP after taking a backup and stopping application writers.
+DECLARE
+  v_table_count PLS_INTEGER;
+BEGIN
+  SELECT COUNT(*)
+    INTO v_table_count
+    FROM USER_TABLES
+   WHERE TABLE_NAME = 'STORE_BANNER_SETTINGS';
+
+  IF v_table_count = 0 THEN
+    EXECUTE IMMEDIATE q'~
+      CREATE TABLE STORE_BANNER_SETTINGS (
+        ID NUMBER(1,0) NOT NULL,
+        ENABLED NUMBER(1,0) DEFAULT 0 NOT NULL,
+        IMAGE_URL VARCHAR2(1000 CHAR),
+        UPDATED_AT TIMESTAMP(6) DEFAULT SYSTIMESTAMP NOT NULL,
+        CONSTRAINT PK_STORE_BANNER_SETTINGS PRIMARY KEY (ID),
+        CONSTRAINT CK_STORE_BANNER_SINGLETON CHECK (ID = 1),
+        CONSTRAINT CK_STORE_BANNER_ENABLED CHECK (ENABLED IN (0, 1))
+      )
+    ~';
+  END IF;
+END;
+/
+
+DECLARE
+  v_applied PLS_INTEGER;
+  v_columns PLS_INTEGER;
+  v_constraints PLS_INTEGER;
+  v_rows PLS_INTEGER;
+  v_bad PLS_INTEGER;
+BEGIN
+  SELECT COUNT(*)
+    INTO v_applied
+    FROM SHOP_MIGRATION
+   WHERE VERSION = 'V016';
+  IF v_applied > 1 THEN
+    RAISE_APPLICATION_ERROR(-20016, 'V016 stopped: duplicate migration records exist.');
+  END IF;
+
+  SELECT COUNT(*)
+    INTO v_columns
+    FROM USER_TAB_COLUMNS
+   WHERE TABLE_NAME = 'STORE_BANNER_SETTINGS'
+     AND ((COLUMN_NAME = 'ID' AND DATA_TYPE = 'NUMBER')
+       OR (COLUMN_NAME = 'ENABLED' AND DATA_TYPE = 'NUMBER')
+       OR (COLUMN_NAME = 'IMAGE_URL' AND DATA_TYPE = 'VARCHAR2')
+       OR (COLUMN_NAME = 'UPDATED_AT' AND DATA_TYPE LIKE 'TIMESTAMP%'));
+  IF v_columns <> 4 THEN
+    RAISE_APPLICATION_ERROR(-20016, 'V016 stopped: STORE_BANNER_SETTINGS has an unexpected column layout.');
+  END IF;
+
+  SELECT COUNT(*)
+    INTO v_constraints
+    FROM USER_CONSTRAINTS
+   WHERE TABLE_NAME = 'STORE_BANNER_SETTINGS'
+     AND STATUS = 'ENABLED'
+     AND CONSTRAINT_NAME IN (
+       'PK_STORE_BANNER_SETTINGS',
+       'CK_STORE_BANNER_SINGLETON',
+       'CK_STORE_BANNER_ENABLED'
+     );
+  IF v_constraints <> 3 THEN
+    RAISE_APPLICATION_ERROR(-20016, 'V016 stopped: STORE_BANNER_SETTINGS is missing expected constraints.');
+  END IF;
+
+  SELECT COUNT(*)
+    INTO v_bad
+    FROM STORE_BANNER_SETTINGS
+   WHERE ID IS NULL
+      OR ID <> 1
+      OR ENABLED IS NULL
+      OR ENABLED NOT IN (0, 1)
+      OR (ENABLED = 1 AND (IMAGE_URL IS NULL OR TRIM(IMAGE_URL) IS NULL));
+  IF v_bad > 0 THEN
+    RAISE_APPLICATION_ERROR(-20016, 'V016 stopped: existing banner settings are invalid.');
+  END IF;
+
+  SELECT COUNT(*)
+    INTO v_rows
+    FROM STORE_BANNER_SETTINGS
+   WHERE ID = 1;
+  IF v_rows > 1 THEN
+    RAISE_APPLICATION_ERROR(-20016, 'V016 stopped: duplicate singleton banner settings exist.');
+  END IF;
+
+  IF v_rows = 0 THEN
+    INSERT INTO STORE_BANNER_SETTINGS (ID, ENABLED, IMAGE_URL)
+    VALUES (1, 0, NULL);
+  END IF;
+
+  IF v_applied = 0 THEN
+    INSERT INTO SHOP_MIGRATION (VERSION) VALUES ('V016');
+    DBMS_OUTPUT.PUT_LINE('V016 store banner settings created.');
+  ELSE
+    DBMS_OUTPUT.PUT_LINE('V016 is already recorded; banner settings were verified.');
+  END IF;
+  COMMIT;
+EXCEPTION
+  WHEN OTHERS THEN
+    ROLLBACK;
+    RAISE;
+END;
+/

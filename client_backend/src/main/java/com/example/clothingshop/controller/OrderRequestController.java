@@ -13,6 +13,9 @@ public class OrderRequestController {
     public OrderRequestController(OrderRequestService service){this.service=service;}
     @GetMapping public Object mine(@AuthenticationPrincipal Jwt jwt){return ApiResponse.ok(service.overview(CustomerIdentity.customerId(jwt)));}
     @PostMapping public Object create(@AuthenticationPrincipal Jwt jwt,@Valid @RequestBody OrderRequestService.Request request){
-        return ApiResponse.ok("Yêu cầu đã được gửi đến cửa hàng. Đơn hàng chỉ thay đổi sau khi được duyệt.",service.create(CustomerIdentity.customerId(jwt),request));
+        var result=service.create(CustomerIdentity.customerId(jwt),request);
+        return ApiResponse.ok(result.cancelled()
+                ? "Đơn COD đã được hủy trực tiếp."
+                : "Yêu cầu đã được gửi đến cửa hàng. Đơn hàng chỉ thay đổi sau khi được duyệt.",result);
     }
 }
