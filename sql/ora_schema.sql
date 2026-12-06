@@ -6626,6 +6626,22 @@ BEGIN
      INSERT (ROLE_CODE, ROLE_NAME, DESCRIPTION, DELETE_FLAG)
      VALUES ('CUSTOMER', N'Khách hàng', N'Người dùng mua hàng trên website', 0);
 
+  MERGE INTO "CLOTHING_SHOP"."MANAGER_ROLE" target
+  USING (
+    SELECT 'ADMIN' AS ROLE_CODE, N'Quản trị viên' AS ROLE_NAME,
+           N'Toàn quyền quản trị cửa hàng' AS DESCRIPTION FROM DUAL
+    UNION ALL
+    SELECT 'STAFF', N'Nhân viên', N'Quản lý cửa hàng theo quyền được phân' FROM DUAL
+  ) source
+     ON (target.ROLE_CODE = source.ROLE_CODE)
+   WHEN MATCHED THEN
+     UPDATE SET target.ROLE_NAME = source.ROLE_NAME,
+                target.DESCRIPTION = source.DESCRIPTION,
+                target.DELETE_FLAG = 0
+   WHEN NOT MATCHED THEN
+     INSERT (ROLE_CODE, ROLE_NAME, DESCRIPTION, DELETE_FLAG)
+     VALUES (source.ROLE_CODE, source.ROLE_NAME, source.DESCRIPTION, 0);
+
   EXECUTE IMMEDIATE q'~INSERT INTO PRODUCT_IMAGE (PRODUCT_ID, IMAGE_URL, IS_COVER)
     SELECT p.ID, p.THUMBNAIL_URL, 1
       FROM PRODUCT p

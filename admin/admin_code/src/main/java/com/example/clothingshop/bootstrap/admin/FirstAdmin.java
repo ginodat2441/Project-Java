@@ -5,6 +5,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import org.springframework.boot.*;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -13,11 +14,17 @@ public class FirstAdmin implements ApplicationRunner {
   private final AdminRepository db;
   private final PasswordEncoder encoder;
   private final TransactionTemplate tx;
+  private final Environment environment;
 
-  public FirstAdmin(AdminRepository db, PasswordEncoder encoder, TransactionTemplate tx) {
+  public FirstAdmin(
+      AdminRepository db,
+      PasswordEncoder encoder,
+      TransactionTemplate tx,
+      Environment environment) {
     this.db = db;
     this.encoder = encoder;
     this.tx = tx;
+    this.environment = environment;
   }
 
   interface Input {
@@ -30,7 +37,14 @@ public class FirstAdmin implements ApplicationRunner {
 
   @Override
   public void run(ApplicationArguments args) {
-    if (!args.containsOption("create-admin")) return;
+    if (args.containsOption("create-admin")) {
+      runInteractiveCreate(args);
+      return;
+    }
+    runEnvironmentCreate();
+  }
+
+  private void runInteractiveCreate(ApplicationArguments args) {
     var console = System.console();
     if (console == null)
       throw new IllegalStateException(
@@ -48,6 +62,51 @@ public class FirstAdmin implements ApplicationRunner {
           public void message(String message) {
             console.printf("%s%n", message);
           }
+        });
+  }
+
+  private void runEnvironmentCreate() {
+    String username = environment.getProperty("BOOTSTRAP_ADMIN_USERNAME", "").strip();
+    String email = environment.getProperty("BOOTSTRAP_ADMIN_EMAIL", "").strip();
+    String password = environment.getProperty("BOOTSTRAP_ADMIN_PASSWORD", "");
+    if (username.isBlank() && email.isBlank() && password.isBlank()) return;
+    if (username.isBlank() || email.isBlank() || password.isBlank())
+      throw new IllegalStateException(
+          "BOOTSTRAP_ADMIN_USERNAME, BOOTSTRAP_ADMIN_EMAIL và BOOTSTRAP_ADMIN_PASSWORD"
+              + " phải được cấu hình cùng nhau.");
+    if (!username.matches("[A-Za-z0-9_.-]{3,100}")
+        || email.length() > 255
+        || !email.matches("[^@\\s]+@[^@\\s]+\\.[^@\\s]+"))
+      throw new IllegalStateException("Thông tin tài khoản admin khởi tạo không hợp lệ.");
+    if (password.length() < 12
+        || password.length() > 72
+        || password.getBytes(StandardCharsets.UTF_8).length > 72)
+      throw new IllegalStateException("BOOTSTRAP_ADMIN_PASSWORD không đáp ứng quy tắc mật khẩu.");
+    if (adminExists()) return;
+    tx.executeWithoutResult(
+        status -> {
+          db.update("LOCK TABLE MANAGER IN EXCLUSIVE MODE");
+          if (adminExists()) return;
+          long role =
+              AdminRepository.number(
+                  db.one(
+                      "SELECT ID FROM MANAGER_ROLE WHERE ROLE_CODE='ADMIN'"
+                          + " AND DELETE_FLAG=0"),
+                  "ID");
+          long id =
+              db.insert(
+                  "INSERT INTO"
+                      + " MANAGER(MANAGER_ROLE_ID,USERNAME,PASSWORD_HASH,FULL_NAME,EMAIL)"
+                      + " VALUES(:r,:u,:p,:u,:e)",
+                  "r",
+                  role,
+                  "u",
+                  username,
+                  "p",
+                  encoder.encode(password),
+                  "e",
+                  email);
+          db.audit(id, "BOOTSTRAP", "MANAGER", id);
         });
   }
 

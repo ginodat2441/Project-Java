@@ -1,0 +1,14 @@
+**
+!admin/
+!client_backend/
+!client/
+!sql/
+!sql/ora_schema.sql
+admin/**/target/
+client_backend/**/target/
+admin/**/.idea/
+admin/**/.vscode/
+**/.git/
+**/.env
+**/node_modules/
+**/*.log

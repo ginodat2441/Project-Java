@@ -1,0 +1,136 @@
+services:
+  oracle:
+    image: ${ORACLE_IMAGE:-gvenzl/oracle-free:23-slim}
+    restart: unless-stopped
+    environment:
+      ORACLE_PASSWORD: ${ORACLE_PASSWORD:?Set ORACLE_PASSWORD in .env}
+      APP_USER: CLOTHING_SHOP
+      APP_USER_PASSWORD: ${APP_USER_PASSWORD:?Set APP_USER_PASSWORD in .env}
+      ORACLE_PDB: ${ORACLE_PDB:-FREEPDB1}
+    expose:
+      - "1521"
+    volumes:
+      - oracle_data:/opt/oracle/oradata
+      - ./sql/ora_schema.sql:/container-entrypoint-initdb.d/ora_schema.sql:ro
+      - ./docker/oracle-init/10_schema.sh:/container-entrypoint-initdb.d/10_schema.sh:ro
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "echo 'SELECT 1 FROM DUAL;' | sqlplus -s sys/${ORACLE_PASSWORD}@localhost:1521/${ORACLE_PDB:-FREEPDB1} as sysdba >/dev/null 2>&1"
+        ]
+      interval: 20s
+      timeout: 10s
+      retries: 30
+      start_period: 120s
+
+  client-api:
+    build:
+      context: .
+      dockerfile: Dockerfile.client-backend
+    restart: unless-stopped
+    depends_on:
+      oracle:
+        condition: service_healthy
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:oracle:thin:@//oracle:1521/${ORACLE_PDB:-FREEPDB1}
+      SPRING_DATASOURCE_USERNAME: CLOTHING_SHOP
+      SPRING_DATASOURCE_PASSWORD: ${APP_USER_PASSWORD:?Set APP_USER_PASSWORD in .env}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost,http://127.0.0.1}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
+      ADMIN_BOOTSTRAP_TOKEN: ${ADMIN_BOOTSTRAP_TOKEN:?Set ADMIN_BOOTSTRAP_TOKEN in .env}
+      SEPAY_SECRET_KEY: ${SEPAY_SECRET_KEY:-}
+      ORDER_SHIPPING_FEE: ${ORDER_SHIPPING_FEE:-30000}
+      TZ: ${TZ:-Asia/Ho_Chi_Minh}
+    expose:
+      - "8080"
+
+  admin-app:
+    build:
+      context: .
+      dockerfile: Dockerfile.admin
+    restart: unless-stopped
+    depends_on:
+      oracle:
+        condition: service_healthy
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:oracle:thin:@//oracle:1521/${ORACLE_PDB:-FREEPDB1}
+      SPRING_DATASOURCE_USERNAME: CLOTHING_SHOP
+      SPRING_DATASOURCE_PASSWORD: ${APP_USER_PASSWORD:?Set APP_USER_PASSWORD in .env}
+      SHOP_UPLOAD_DIR: /app/uploads
+      SHOP_PRIVATE_DIR: /app/private
+      SHOP_RESET_DELIVERY: ${SHOP_RESET_DELIVERY:-local}
+      SHOP_RESET_BASE_URL: ${SHOP_RESET_BASE_URL:-http://localhost}
+      SHOP_RESET_FROM: ${SHOP_RESET_FROM:-no-reply@localhost}
+      ADMIN_RESET_KEY: ${ADMIN_RESET_KEY:?Set ADMIN_RESET_KEY in .env}
+      BOOTSTRAP_ADMIN_USERNAME: ${BOOTSTRAP_ADMIN_USERNAME:-}
+      BOOTSTRAP_ADMIN_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL:-}
+      BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:-}
+      CLOUDINARY_CLOUD_NAME: ${CLOUDINARY_CLOUD_NAME:-}
+      CLOUDINARY_API_KEY: ${CLOUDINARY_API_KEY:-}
+      CLOUDINARY_API_SECRET: ${CLOUDINARY_API_SECRET:-}
+      SHOP_SMTP_HOST: ${SHOP_SMTP_HOST:-}
+      SHOP_SMTP_PORT: ${SHOP_SMTP_PORT:-587}
+      SHOP_SMTP_USERNAME: ${SHOP_SMTP_USERNAME:-}
+      SHOP_SMTP_PASSWORD: ${SHOP_SMTP_PASSWORD:-}
+      SHOP_SMTP_AUTH: ${SHOP_SMTP_AUTH:-true}
+      SHOP_SMTP_STARTTLS: ${SHOP_SMTP_STARTTLS:-true}
+      SHOP_SMTP_STARTTLS_REQUIRED: ${SHOP_SMTP_STARTTLS_REQUIRED:-true}
+      SHOP_SMTP_SSL: ${SHOP_SMTP_SSL:-false}
+      SHOP_SHIPPING_ENABLED: ${SHOP_SHIPPING_ENABLED:-false}
+      SHOP_VIETTEL_TOKEN: ${SHOP_VIETTEL_TOKEN:-}
+      SHOP_VIETTEL_WEBHOOK_SECRET: ${SHOP_VIETTEL_WEBHOOK_SECRET:-}
+      SHOP_VIETTEL_ENVIRONMENT: ${SHOP_VIETTEL_ENVIRONMENT:-production}
+      SHOP_SHIPPING_ORIGIN: ${SHOP_SHIPPING_ORIGIN:-}
+      SHOP_SHIPPING_GRAMS_PER_ITEM: ${SHOP_SHIPPING_GRAMS_PER_ITEM:-0}
+      SHOP_SHIPPING_PACKING_GRAMS: ${SHOP_SHIPPING_PACKING_GRAMS:-0}
+      SHOP_SHIPPING_LENGTH_CM: ${SHOP_SHIPPING_LENGTH_CM:-0}
+      SHOP_SHIPPING_WIDTH_CM: ${SHOP_SHIPPING_WIDTH_CM:-0}
+      SHOP_SHIPPING_HEIGHT_CM: ${SHOP_SHIPPING_HEIGHT_CM:-0}
+      SHOP_SHIPPING_SENDER_NAME: ${SHOP_SHIPPING_SENDER_NAME:-}
+      SHOP_SHIPPING_SENDER_PHONE: ${SHOP_SHIPPING_SENDER_PHONE:-}
+      SHOP_INVENTORY_WAREHOUSE_NAME: ${SHOP_INVENTORY_WAREHOUSE_NAME:-Kho chính}
+      TZ: ${TZ:-Asia/Ho_Chi_Minh}
+    volumes:
+      - admin_uploads:/app/uploads
+      - admin_private:/app/private
+    expose:
+      - "8888"
+
+  web:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    depends_on:
+      - client-api
+      - admin-app
+    expose:
+      - "80"
+    volumes:
+      - ./client:/srv/client:ro
+      - ./docker/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./docker/proxy_params:/etc/nginx/proxy_params:ro
+
+  ngrok:
+    profiles:
+      - tunnel
+    image: ngrok/ngrok:latest
+    restart: unless-stopped
+    depends_on:
+      - web
+    environment:
+      NGROK_AUTHTOKEN: ${NGROK_AUTHTOKEN:-}
+      NGROK_DOMAIN: ${NGROK_DOMAIN:-}
+    command:
+      - sh
+      - -c
+      - |
+        if [ -n "$$NGROK_DOMAIN" ]; then
+          exec ngrok http web:80 --domain="$$NGROK_DOMAIN" --log=stdout
+        else
+          exec ngrok http web:80 --log=stdout
+        fi
+
+volumes:
+  oracle_data:
+  admin_uploads:
+  admin_private:
