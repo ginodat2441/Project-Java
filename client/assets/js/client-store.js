@@ -98,9 +98,13 @@
   const isLoopbackHost =
     location.hostname === 'localhost' || location.hostname === '127.0.0.1';
   const useSameOriginApi = !isLoopbackHost || location.port === '3000';
+  const proxyApiBase =
+    isLoopbackHost && location.port === '5500'
+      ? `${location.protocol}//${location.hostname}:3000/api`
+      : null;
   const apiBase = (
     window.CLOTHING_SHOP_API_BASE ||
-    (useSameOriginApi ? '/api' : 'http://localhost:8080/api')
+    (proxyApiBase || (useSameOriginApi ? '/api' : 'http://localhost:8080/api'))
   ).replace(/\/+$/, '');
   const file = location.pathname.split('/').pop();
   const query = new URLSearchParams(location.search);

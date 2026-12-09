@@ -21,7 +21,7 @@ async function setup(customerStatus,adminSuccess=true){
  w.document.querySelector('#client-auth-success button')?.click();
  return {w,calls,destinations,close:()=>w.close()};
 }
-test('customer login stays on customer flow',async()=>{const p=await setup(200);try{assert.equal(p.calls.length,1);assert.deepEqual(p.destinations,['index.html']);assert.equal(p.w.sessionStorage.getItem('clothingShopToken'),'customer-token');}finally{p.close();}});
+test('customer login uses the local proxy and stays on customer flow',async()=>{const p=await setup(200);try{assert.equal(p.calls.length,1);assert.equal(p.calls[0].url,'http://127.0.0.1:3000/api/auth/login');assert.deepEqual(p.destinations,['index.html']);assert.equal(p.w.sessionStorage.getItem('clothingShopToken'),'customer-token');}finally{p.close();}});
 test('admin fallback creates CSRF-protected session on matching host before redirect',async()=>{const p=await setup(401);try{assert.deepEqual(p.destinations,['http://127.0.0.1:8888/admin']);assert.equal(p.calls[1].url,'http://127.0.0.1:8888/api/csrf');const o=p.calls[2].options;assert.equal(o.credentials,'include');assert.equal(o.headers['X-XSRF-TOKEN'],'csrf-test');assert.equal(new URLSearchParams(o.body).get('username'),'admin@example.test');assert.equal(p.w.sessionStorage.getItem('clothingShopToken'),null);}finally{p.close();}});
 test('bad admin password never redirects',async()=>{const p=await setup(401,false);try{assert.deepEqual(p.destinations,[]);assert.match(p.w.document.querySelector('[role="alert"]').textContent,/Email hoặc mật khẩu/);}finally{p.close();}});
 test('server failure does not fall through to admin',async()=>{const p=await setup(500);try{assert.equal(p.calls.length,1);assert.deepEqual(p.destinations,[]);}finally{p.close();}});
