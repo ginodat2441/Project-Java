@@ -46,6 +46,7 @@ public class StoreService {
 
   public Object login(
       Login r, HttpSession session, jakarta.servlet.http.HttpServletRequest request) {
+    String email = normalizeEmail(r.email());
     String ip = request.getRemoteAddr();
     long now = System.currentTimeMillis();
     var count =
@@ -56,11 +57,11 @@ public class StoreService {
                     ? new long[] {1, now + 600000}
                     : new long[] {v[0] + 1, v[1]});
     if (count[0] > 5) throw new BusinessException("Thử lại sau 10 phút");
-    var found = queries.listUsers("e", r.email().toLowerCase(Locale.ROOT));
+    var found = queries.listUsers("e", email);
     String hash =
         found.isEmpty()
             ? "$2a$12$KIXxMcj5pXmZKL4yhu.9C.5DU8HiK7jZ1FkC3PzJK0jD9x8mIhEha"
-            : found.get(0).get("PASSWORD_HASH").toString();
+            : Objects.toString(found.get(0).get("PASSWORD_HASH"), "");
     if (!encoder.matches(r.password(), hash) || found.isEmpty())
       throw new BusinessException("Email hoặc mật khẩu không đúng");
     request.changeSessionId();
@@ -73,6 +74,10 @@ public class StoreService {
   @Transactional
   public Object register(
       Register r, HttpSession session, jakarta.servlet.http.HttpServletRequest request) {
+    validatePassword(r.password());
+    String email = normalizeEmail(r.email());
+    if (!queries.findUsersByEmail("e", email).isEmpty())
+      throw new BusinessException("Email đã được sử dụng");
     long role = number(queries.findRoles(), "ID");
     long user =
         queries.insertUsers(
@@ -81,7 +86,7 @@ public class StoreService {
             "u",
             "customer-" + UUID.randomUUID(),
             "e",
-            r.email().toLowerCase(Locale.ROOT),
+            email,
             "p",
             encoder.encode(r.password()));
     long id = queries.insertCustomer("u", user, "n", r.name(), "p", r.phone());
@@ -89,6 +94,18 @@ public class StoreService {
     session.setAttribute("customer", id);
     session.setAttribute("customer-access-version", 0L);
     return Map.of("success", true);
+  }
+
+  private String normalizeEmail(String email) {
+    return email == null ? "" : email.trim().toLowerCase(Locale.ROOT);
+  }
+
+  private void validatePassword(String password) {
+    if (password == null
+        || password.length() < 12)
+      throw new BusinessException("Mật khẩu cần ít nhất 12 ký tự");
+    if (password.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 72)
+      throw new BusinessException("Mật khẩu không được vượt quá 72 byte UTF-8");
   }
 
   long customer(HttpSession session) {

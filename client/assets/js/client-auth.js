@@ -11,9 +11,13 @@
   const isLoopbackHost =
     location.hostname === 'localhost' || location.hostname === '127.0.0.1';
   const useSameOriginApi = !isLoopbackHost || ['3000', '8081'].includes(location.port);
+  const proxyApiBase =
+    isLoopbackHost && location.port === '5500'
+      ? `${location.protocol}//${location.hostname}:3000/api`
+      : null;
   const apiBase = (
     window.CLOTHING_SHOP_API_BASE ||
-    (useSameOriginApi ? '/api' : 'http://localhost:8080/api')
+    (proxyApiBase || (useSameOriginApi ? '/api' : 'http://localhost:8080/api'))
   ).replace(/\/+$/, '');
   // Keep cookies on the same host as Live Server (localhost and 127.0.0.1 differ).
   const adminBase = (window.CLOTHING_SHOP_ADMIN_BASE ||

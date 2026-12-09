@@ -16,7 +16,13 @@ public class StoreOperationsRepository {
   public List<Map<String, Object>> listUsers(Object... args) {
     return db.rows(
         "SELECT c.ID,u.PASSWORD_HASH,u.AUTH_VERSION FROM USERS u JOIN CUSTOMER c ON c.USER_ID=u.ID"
-            + " WHERE LOWER(u.EMAIL)=:e AND u.STATUS=1 AND u.DELETE_FLAG=0 AND c.DELETE_FLAG=0",
+            + " WHERE LOWER(TRIM(u.EMAIL))=:e AND u.STATUS=1 AND u.DELETE_FLAG=0 AND c.DELETE_FLAG=0",
+        args);
+  }
+
+  public List<Map<String, Object>> findUsersByEmail(Object... args) {
+    return db.rows(
+        "SELECT ID FROM USERS WHERE LOWER(TRIM(EMAIL))=:e AND DELETE_FLAG=0",
         args);
   }
 

@@ -53,7 +53,8 @@ class FirstAdminTest {
         confirmation = "temporary-pass-B".toCharArray();
     char[] password = "temporary-pass-C".toCharArray(), match = "temporary-pass-C".toCharArray();
     terminal.passwords.addAll(List.of(shortPassword, mismatch, confirmation, password, match));
-    new FirstAdmin(db, new BCryptPasswordEncoder(4), tx).runInteractive(terminal);
+    new FirstAdmin(db, new BCryptPasswordEncoder(4), tx, mock(org.springframework.core.env.Environment.class))
+        .runInteractive(terminal);
     var params = org.mockito.ArgumentCaptor.forClass(Object[].class);
     verify(db, times(1)).insert(anyString(), params.capture());
     var saved = AdminRepository.params(params.getValue());
@@ -72,7 +73,11 @@ class FirstAdminTest {
     var db = mock(AdminRepository.class);
     when(db.one(startsWith("SELECT COUNT(*)"))).thenReturn(Map.of("N", 1));
     var terminal = new Terminal();
-    new FirstAdmin(db, new BCryptPasswordEncoder(4), mock(TransactionTemplate.class))
+    new FirstAdmin(
+            db,
+            new BCryptPasswordEncoder(4),
+            mock(TransactionTemplate.class),
+            mock(org.springframework.core.env.Environment.class))
         .runInteractive(terminal);
     assertTrue(terminal.messages.get(0).contains("Da co admin"));
     verify(db, never()).insert(anyString(), any(Object[].class));
@@ -84,7 +89,11 @@ class FirstAdminTest {
     when(db.one(startsWith("SELECT COUNT(*)"))).thenReturn(Map.of("N", 0));
     var terminal = new Terminal();
     terminal.lines.add(null);
-    new FirstAdmin(db, new BCryptPasswordEncoder(4), mock(TransactionTemplate.class))
+    new FirstAdmin(
+            db,
+            new BCryptPasswordEncoder(4),
+            mock(TransactionTemplate.class),
+            mock(org.springframework.core.env.Environment.class))
         .runInteractive(terminal);
     assertTrue(terminal.messages.get(0).contains("Da huy"));
     verify(db, never()).insert(anyString(), any(Object[].class));

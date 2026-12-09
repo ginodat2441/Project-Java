@@ -36,7 +36,7 @@ services:
       SPRING_DATASOURCE_URL: jdbc:oracle:thin:@//oracle:1521/${ORACLE_PDB:-FREEPDB1}
       SPRING_DATASOURCE_USERNAME: CLOTHING_SHOP
       SPRING_DATASOURCE_PASSWORD: ${APP_USER_PASSWORD:?Set APP_USER_PASSWORD in .env}
-      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost,http://127.0.0.1}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:*,http://127.0.0.1:*,https://broaden-grating-stoneware.ngrok-free.dev}
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
       ADMIN_BOOTSTRAP_TOKEN: ${ADMIN_BOOTSTRAP_TOKEN:?Set ADMIN_BOOTSTRAP_TOKEN in .env}
       SEPAY_SECRET_KEY: ${SEPAY_SECRET_KEY:-}

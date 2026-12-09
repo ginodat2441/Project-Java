@@ -4,6 +4,7 @@ WHENEVER SQLERROR EXIT SQL.SQLCODE ROLLBACK;
 -- Connect as CLOTHING_SHOP, stop application writers, and take a backup before running.
 -- Preserves business rows and does not import data dumps; V015 removes only identified demo rows.
 -- V016-V019 add persistent banner settings, layouts, and independent carousel images per slot.
+-- V015-V019 are inlined at the end so this remains a self-contained SQL Developer script.
 -- Oracle DDL commits.
 -- Legacy stock conversion stops when open orders make reservation totals ambiguous.
 
@@ -7101,8 +7102,1119 @@ ON (target.VERSION = source.VERSION)
 WHEN NOT MATCHED THEN
   INSERT (VERSION) VALUES (source.VERSION);
 COMMIT;
-@@migrations/V015__purge_demo_data.sql
-@@migrations/V016__store_banner_settings.sql
-@@migrations/V017__store_banner_layouts.sql
-@@migrations/V018__store_banner_carousel.sql
-@@migrations/V019__store_banner_slot_carousels.sql
+-- BEGIN V015__purge_demo_data.sql
+SET DEFINE OFF;
+SET SERVEROUTPUT ON;
+WHENEVER SQLERROR EXIT SQL.SQLCODE ROLLBACK;
+
+-- Run manually as CLOTHING_SHOP after taking a backup and stopping application writers.
+-- This removes only the positively identified demo catalog, customer, order, and stock rows
+-- from ora_data.sql. MANAGER, MANAGER_ROLE, MANAGER_PASSWORD_RESET, ROLES, and generic
+-- COLOR/MATERIAL lookup rows are intentionally left untouched.
+DECLARE
+  TYPE t_ids IS TABLE OF NUMBER INDEX BY PLS_INTEGER;
+
+  l_product_ids  t_ids;
+  l_detail_ids   t_ids;
+  l_customer_ids t_ids;
+  l_bill_ids     t_ids;
+  l_document_ids t_ids;
+  l_image_ids    t_ids;
+  l_category_ids t_ids;
+  l_brand_ids    t_ids;
+  l_voucher_ids  t_ids;
+  v_applied      PLS_INTEGER;
+  v_bad          PLS_INTEGER;
+  v_references   PLS_INTEGER;
+BEGIN
+  SELECT COUNT(*)
+    INTO v_applied
+    FROM SHOP_MIGRATION
+   WHERE VERSION = 'V015';
+
+  IF v_applied = 0 THEN
+    SELECT COUNT(*)
+      INTO v_bad
+      FROM PRODUCT p
+     WHERE (p.ID BETWEEN 219 AND 234
+            AND (p.PRODUCT_CODE IS NULL
+                 OR p.PRODUCT_CODE <> ('SP' || TO_CHAR(p.ID - 114, 'FM000'))))
+        OR (p.ID = 261 AND (p.PRODUCT_CODE IS NULL OR p.PRODUCT_CODE <> 'SP130'))
+        OR (p.PRODUCT_CODE BETWEEN 'SP105' AND 'SP120'
+            AND p.ID <> TO_NUMBER(SUBSTR(p.PRODUCT_CODE, 3)) + 114)
+        OR (p.PRODUCT_CODE = 'SP130' AND p.ID <> 261);
+    IF v_bad > 0 THEN
+      RAISE_APPLICATION_ERROR(-20015, 'V015 stopped: demo product IDs/codes do not match ora_data.sql.');
+    END IF;
+
+    SELECT COUNT(*)
+      INTO v_bad
+      FROM CUSTOMER c
+     WHERE c.ID BETWEEN 165 AND 188
+       AND (c.USER_ID IS NULL
+            OR c.USER_ID <> c.ID - 37
+            OR c.CREATED_AT IS NULL
+            OR c.CREATED_AT < TIMESTAMP '2026-11-08 16:45:23'
+            OR c.CREATED_AT >= TIMESTAMP '2026-11-08 16:45:24');
+    IF v_bad > 0 THEN
+      RAISE_APPLICATION_ERROR(-20015, 'V015 stopped: demo customer IDs do not match ora_data.sql.');
+    END IF;
+
+    SELECT COUNT(*)
+      INTO v_bad
+      FROM USERS u
+     WHERE u.ID BETWEEN 128 AND 151
+       AND (u.ROLE_ID IS NULL
+            OR u.ROLE_ID <> 1
+            OR u.CREATED_AT IS NULL
+            OR u.CREATED_AT < TIMESTAMP '2026-11-08 16:45:23'
+            OR u.CREATED_AT >= TIMESTAMP '2026-11-08 16:45:24');
+    IF v_bad > 0 THEN
+      RAISE_APPLICATION_ERROR(-20015, 'V015 stopped: demo customer login IDs do not match ora_data.sql.');
+    END IF;
+
+    SELECT COUNT(*)
+      INTO v_bad
+      FROM CATEGORY c
+     WHERE (c.ID = 153 AND (c.CATEGORY_NAME IS NULL OR c.CATEGORY_NAME <> N'Thời trang demo'))
+        OR (c.ID = 154 AND (c.PARENT_ID IS NULL OR c.PARENT_ID <> 153
+                            OR c.CATEGORY_NAME IS NULL OR c.CATEGORY_NAME <> N'Áo thun'))
+        OR (c.ID = 155 AND (c.PARENT_ID IS NULL OR c.PARENT_ID <> 153
+                            OR c.CATEGORY_NAME IS NULL OR c.CATEGORY_NAME <> N'Áo sơ mi'))
+        OR (c.ID = 156 AND (c.PARENT_ID IS NULL OR c.PARENT_ID <> 153
+                            OR c.CATEGORY_NAME IS NULL OR c.CATEGORY_NAME <> N'Quần jeans'))
+        OR (c.ID = 157 AND (c.PARENT_ID IS NULL OR c.PARENT_ID <> 153
+                            OR c.CATEGORY_NAME IS NULL OR c.CATEGORY_NAME <> N'Quần short'))
+        OR (c.ID = 158 AND (c.PARENT_ID IS NULL OR c.PARENT_ID <> 153
+                            OR c.CATEGORY_NAME IS NULL OR c.CATEGORY_NAME <> N'Áo khoác'))
+        OR (c.ID = 159 AND (c.PARENT_ID IS NULL OR c.PARENT_ID <> 153
+                            OR c.CATEGORY_NAME IS NULL OR c.CATEGORY_NAME <> N'Váy và phụ kiện'))
+        OR (c.ID = 160 AND (c.PARENT_ID IS NULL OR c.PARENT_ID <> 153
+                            OR c.CATEGORY_NAME IS NULL OR c.CATEGORY_NAME <> N'Bộ sưu tập đã ẩn'))
+        OR (c.CATEGORY_NAME = N'Thời trang demo' AND c.ID <> 153);
+    IF v_bad > 0 THEN
+      RAISE_APPLICATION_ERROR(-20015, 'V015 stopped: demo category IDs do not match ora_data.sql.');
+    END IF;
+
+    SELECT COUNT(*)
+      INTO v_bad
+      FROM BRAND b
+     WHERE (b.ID = 56 AND b.BRAND_NAME <> N'Demo Wear 1')
+        OR (b.ID = 57 AND b.BRAND_NAME <> N'Demo Wear 2')
+        OR (b.ID = 58 AND b.BRAND_NAME <> N'Demo Wear 3')
+        OR (b.ID BETWEEN 56 AND 58 AND b.BRAND_NAME IS NULL)
+        OR (b.BRAND_NAME IN (N'Demo Wear 1', N'Demo Wear 2', N'Demo Wear 3')
+            AND b.ID NOT IN (56, 57, 58));
+    IF v_bad > 0 THEN
+      RAISE_APPLICATION_ERROR(-20015, 'V015 stopped: demo brand IDs do not match ora_data.sql.');
+    END IF;
+
+    SELECT COUNT(*)
+      INTO v_bad
+      FROM VOUCHER v
+     WHERE (v.ID BETWEEN 159 AND 163
+            AND v.CODE IS NULL)
+        OR (v.ID = 159 AND v.CODE <> 'DEMO10')
+        OR (v.ID = 160 AND v.CODE <> 'DEMO50K')
+        OR (v.ID = 161 AND v.CODE <> 'HETHAN')
+        OR (v.ID = 162 AND v.CODE <> 'SAPMO')
+        OR (v.ID = 163 AND v.CODE <> 'TATMA')
+        OR (v.CODE IN ('DEMO10', 'DEMO50K', 'HETHAN', 'SAPMO', 'TATMA')
+            AND v.ID NOT BETWEEN 159 AND 163);
+    IF v_bad > 0 THEN
+      RAISE_APPLICATION_ERROR(-20015, 'V015 stopped: demo voucher IDs do not match ora_data.sql.');
+    END IF;
+
+    SELECT COUNT(*)
+      INTO v_bad
+      FROM CATEGORY c
+     WHERE c.PARENT_ID IN (153, 154, 155, 156, 157, 158, 159, 160)
+       AND c.ID NOT IN (154, 155, 156, 157, 158, 159, 160);
+    IF v_bad > 0 THEN
+      RAISE_APPLICATION_ERROR(-20015, 'V015 stopped: the demo category tree has additional children.');
+    END IF;
+
+    SELECT COUNT(*)
+      INTO v_bad
+      FROM PRODUCT p
+     WHERE p.CATEGORY_ID IN (153, 154, 155, 156, 157, 158, 159, 160)
+       AND NOT ((p.ID BETWEEN 219 AND 234 AND p.PRODUCT_CODE BETWEEN 'SP105' AND 'SP120')
+                OR (p.ID = 261 AND p.PRODUCT_CODE = 'SP130'));
+    IF v_bad > 0 THEN
+      RAISE_APPLICATION_ERROR(-20015, 'V015 stopped: a non-demo product uses the demo category tree.');
+    END IF;
+
+    SELECT COUNT(*)
+      INTO v_bad
+      FROM PRODUCT p
+     WHERE p.BRAND_ID IN (56, 57, 58)
+       AND NOT ((p.ID BETWEEN 219 AND 234 AND p.PRODUCT_CODE BETWEEN 'SP105' AND 'SP120')
+                OR (p.ID = 261 AND p.PRODUCT_CODE = 'SP130'));
+    IF v_bad > 0 THEN
+      RAISE_APPLICATION_ERROR(-20015, 'V015 stopped: a non-demo product uses a demo brand.');
+    END IF;
+
+    SELECT p.ID
+      BULK COLLECT INTO l_product_ids
+      FROM PRODUCT p
+     WHERE (p.ID BETWEEN 219 AND 234 AND p.PRODUCT_CODE BETWEEN 'SP105' AND 'SP120')
+        OR (p.ID = 261 AND p.PRODUCT_CODE = 'SP130');
+
+    SELECT pd.ID
+      BULK COLLECT INTO l_detail_ids
+      FROM PRODUCT_DETAIL pd
+     WHERE pd.PRODUCT_ID IN (
+       SELECT p.ID
+         FROM PRODUCT p
+        WHERE (p.ID BETWEEN 219 AND 234 AND p.PRODUCT_CODE BETWEEN 'SP105' AND 'SP120')
+           OR (p.ID = 261 AND p.PRODUCT_CODE = 'SP130')
+     );
+
+    SELECT c.ID
+      BULK COLLECT INTO l_customer_ids
+      FROM CUSTOMER c
+     WHERE c.ID BETWEEN 165 AND 188
+       AND c.USER_ID = c.ID - 37
+       AND c.CREATED_AT >= TIMESTAMP '2026-11-08 16:45:23'
+       AND c.CREATED_AT < TIMESTAMP '2026-11-08 16:45:24';
+
+    SELECT b.ID
+      BULK COLLECT INTO l_brand_ids
+      FROM BRAND b
+     WHERE (b.ID = 56 AND b.BRAND_NAME = N'Demo Wear 1')
+        OR (b.ID = 57 AND b.BRAND_NAME = N'Demo Wear 2')
+        OR (b.ID = 58 AND b.BRAND_NAME = N'Demo Wear 3');
+
+    SELECT c.ID
+      BULK COLLECT INTO l_category_ids
+      FROM CATEGORY c
+     WHERE (c.ID = 153 AND c.CATEGORY_NAME = N'Thời trang demo')
+        OR (c.ID = 154 AND c.PARENT_ID = 153 AND c.CATEGORY_NAME = N'Áo thun')
+        OR (c.ID = 155 AND c.PARENT_ID = 153 AND c.CATEGORY_NAME = N'Áo sơ mi')
+        OR (c.ID = 156 AND c.PARENT_ID = 153 AND c.CATEGORY_NAME = N'Quần jeans')
+        OR (c.ID = 157 AND c.PARENT_ID = 153 AND c.CATEGORY_NAME = N'Quần short')
+        OR (c.ID = 158 AND c.PARENT_ID = 153 AND c.CATEGORY_NAME = N'Áo khoác')
+        OR (c.ID = 159 AND c.PARENT_ID = 153 AND c.CATEGORY_NAME = N'Váy và phụ kiện')
+        OR (c.ID = 160 AND c.PARENT_ID = 153 AND c.CATEGORY_NAME = N'Bộ sưu tập đã ẩn');
+
+    SELECT v.ID
+      BULK COLLECT INTO l_voucher_ids
+      FROM VOUCHER v
+     WHERE v.ID BETWEEN 159 AND 163
+       AND v.CODE IN ('DEMO10', 'DEMO50K', 'HETHAN', 'SAPMO', 'TATMA');
+
+    SELECT b.ID
+      BULK COLLECT INTO l_bill_ids
+      FROM BILL b
+     WHERE b.BILL_CODE LIKE 'DEMO-HD-%'
+        OR b.CUSTOMER_ID IN (
+             SELECT c.ID
+               FROM CUSTOMER c
+              WHERE c.ID BETWEEN 165 AND 188
+                AND c.USER_ID = c.ID - 37
+                AND c.CREATED_AT >= TIMESTAMP '2026-11-08 16:45:23'
+                AND c.CREATED_AT < TIMESTAMP '2026-11-08 16:45:24'
+           )
+        OR EXISTS (
+             SELECT 1
+               FROM BILL_DETAIL bd
+               JOIN PRODUCT_DETAIL pd ON pd.ID = bd.PRODUCT_DETAIL_ID
+              WHERE bd.BILL_ID = b.ID
+                AND pd.PRODUCT_ID IN (
+                  SELECT p.ID
+                    FROM PRODUCT p
+                   WHERE (p.ID BETWEEN 219 AND 234 AND p.PRODUCT_CODE BETWEEN 'SP105' AND 'SP120')
+                      OR (p.ID = 261 AND p.PRODUCT_CODE = 'SP130')
+                )
+           );
+
+    SELECT d.ID
+      BULK COLLECT INTO l_document_ids
+      FROM INVENTORY_DOCUMENT d
+     START WITH d.ID IN (
+       SELECT d0.ID
+         FROM INVENTORY_DOCUMENT d0
+        WHERE d0.BILL_ID IN (
+                SELECT b.ID
+                  FROM BILL b
+                 WHERE b.BILL_CODE LIKE 'DEMO-HD-%'
+                    OR b.CUSTOMER_ID IN (
+                         SELECT c.ID
+                           FROM CUSTOMER c
+                          WHERE c.ID BETWEEN 165 AND 188
+                            AND c.USER_ID = c.ID - 37
+                            AND c.CREATED_AT >= TIMESTAMP '2026-11-08 16:45:23'
+                            AND c.CREATED_AT < TIMESTAMP '2026-11-08 16:45:24'
+                       )
+                    OR EXISTS (
+                         SELECT 1
+                           FROM BILL_DETAIL bd
+                           JOIN PRODUCT_DETAIL pd ON pd.ID = bd.PRODUCT_DETAIL_ID
+                          WHERE bd.BILL_ID = b.ID
+                            AND pd.PRODUCT_ID IN (
+                              SELECT p.ID
+                                FROM PRODUCT p
+                               WHERE (p.ID BETWEEN 219 AND 234 AND p.PRODUCT_CODE BETWEEN 'SP105' AND 'SP120')
+                                  OR (p.ID = 261 AND p.PRODUCT_CODE = 'SP130')
+                            )
+                       )
+              )
+           OR EXISTS (
+                SELECT 1
+                  FROM INVENTORY_DOCUMENT_LINE l
+                  JOIN PRODUCT_DETAIL pd ON pd.ID = l.PRODUCT_DETAIL_ID
+                 WHERE l.DOCUMENT_ID = d0.ID
+                   AND pd.PRODUCT_ID IN (
+                     SELECT p.ID
+                       FROM PRODUCT p
+                      WHERE (p.ID BETWEEN 219 AND 234 AND p.PRODUCT_CODE BETWEEN 'SP105' AND 'SP120')
+                         OR (p.ID = 261 AND p.PRODUCT_CODE = 'SP130')
+                   )
+              )
+     )
+     CONNECT BY NOCYCLE PRIOR d.ID = d.SOURCE_ID;
+
+    SELECT pi.ID
+      BULK COLLECT INTO l_image_ids
+      FROM PRODUCT_IMAGE pi
+     WHERE pi.PRODUCT_ID IN (
+       SELECT p.ID
+         FROM PRODUCT p
+        WHERE (p.ID BETWEEN 219 AND 234 AND p.PRODUCT_CODE BETWEEN 'SP105' AND 'SP120')
+           OR (p.ID = 261 AND p.PRODUCT_CODE = 'SP130')
+     );
+
+    IF l_bill_ids.COUNT > 0 THEN
+      FOR i IN 1 .. l_bill_ids.COUNT LOOP
+        DELETE FROM ADMIN_AUDIT
+         WHERE OBJECT_TYPE = 'BILL'
+           AND OBJECT_ID = l_bill_ids(i);
+        DELETE FROM V008_BACKUP_AUDIT
+         WHERE OBJECT_TYPE = 'BILL'
+           AND OBJECT_ID = l_bill_ids(i);
+      END LOOP;
+    END IF;
+
+    IF l_document_ids.COUNT > 0 THEN
+      FOR i IN 1 .. l_document_ids.COUNT LOOP
+        DELETE FROM ADMIN_AUDIT
+         WHERE OBJECT_TYPE = 'INVENTORY_DOCUMENT'
+           AND OBJECT_ID = l_document_ids(i);
+        DELETE FROM V008_BACKUP_AUDIT
+         WHERE OBJECT_TYPE = 'INVENTORY_DOCUMENT'
+           AND OBJECT_ID = l_document_ids(i);
+      END LOOP;
+    END IF;
+
+    IF l_product_ids.COUNT > 0 THEN
+      FOR i IN 1 .. l_product_ids.COUNT LOOP
+        DELETE FROM ADMIN_AUDIT
+         WHERE OBJECT_TYPE = 'PRODUCT'
+           AND OBJECT_ID = l_product_ids(i);
+        DELETE FROM V008_BACKUP_AUDIT
+         WHERE OBJECT_TYPE = 'PRODUCT'
+           AND OBJECT_ID = l_product_ids(i);
+      END LOOP;
+    END IF;
+
+    IF l_image_ids.COUNT > 0 THEN
+      FOR i IN 1 .. l_image_ids.COUNT LOOP
+        DELETE FROM ADMIN_AUDIT
+         WHERE OBJECT_TYPE = 'PRODUCT_IMAGE'
+           AND OBJECT_ID = l_image_ids(i);
+        DELETE FROM V008_BACKUP_AUDIT
+         WHERE OBJECT_TYPE = 'PRODUCT_IMAGE'
+           AND OBJECT_ID = l_image_ids(i);
+      END LOOP;
+    END IF;
+
+    IF l_category_ids.COUNT > 0 THEN
+      FOR i IN 1 .. l_category_ids.COUNT LOOP
+        DELETE FROM ADMIN_AUDIT
+         WHERE OBJECT_TYPE = 'CATEGORY'
+           AND OBJECT_ID = l_category_ids(i);
+        DELETE FROM V008_BACKUP_AUDIT
+         WHERE OBJECT_TYPE = 'CATEGORY'
+           AND OBJECT_ID = l_category_ids(i);
+      END LOOP;
+    END IF;
+
+    IF l_brand_ids.COUNT > 0 THEN
+      FOR i IN 1 .. l_brand_ids.COUNT LOOP
+        DELETE FROM ADMIN_AUDIT
+         WHERE OBJECT_TYPE = 'BRAND'
+           AND OBJECT_ID = l_brand_ids(i);
+        DELETE FROM V008_BACKUP_AUDIT
+         WHERE OBJECT_TYPE = 'BRAND'
+           AND OBJECT_ID = l_brand_ids(i);
+      END LOOP;
+    END IF;
+
+    IF l_document_ids.COUNT > 0 THEN
+      FOR i IN 1 .. l_document_ids.COUNT LOOP
+        UPDATE INVENTORY_DOCUMENT
+           SET SOURCE_ID = NULL
+         WHERE SOURCE_ID = l_document_ids(i);
+
+        DELETE FROM BILL_REFUND
+         WHERE RETURN_DOCUMENT_ID = l_document_ids(i);
+        DELETE FROM BILL_VIETTEL_DISPATCH
+         WHERE DOCUMENT_ID = l_document_ids(i);
+        DELETE FROM INVENTORY_DOCUMENT_LINE
+         WHERE DOCUMENT_ID = l_document_ids(i);
+        DELETE FROM INVENTORY_HISTORY
+         WHERE DOCUMENT_ID = l_document_ids(i);
+        DELETE FROM V008_BACKUP_LINE
+         WHERE DOCUMENT_ID = l_document_ids(i);
+        DELETE FROM V008_BACKUP_HISTORY
+         WHERE DOCUMENT_ID = l_document_ids(i);
+        DELETE FROM V008_BACKUP_DOC
+         WHERE ID = l_document_ids(i);
+        DELETE FROM INVENTORY_DOCUMENT
+         WHERE ID = l_document_ids(i);
+      END LOOP;
+    END IF;
+
+    IF l_bill_ids.COUNT > 0 THEN
+      FOR i IN 1 .. l_bill_ids.COUNT LOOP
+        DELETE FROM BILL_CUSTOMER_REQUEST
+         WHERE BILL_ID = l_bill_ids(i);
+        DELETE FROM BILL_CHECKOUT_REQUEST
+         WHERE BILL_ID = l_bill_ids(i);
+        DELETE FROM BILL_VIETTEL_EVENT
+         WHERE BILL_ID = l_bill_ids(i);
+        DELETE FROM BILL_VIETTEL_TRACKING
+         WHERE BILL_ID = l_bill_ids(i);
+        DELETE FROM BILL_VIETTEL_DISPATCH
+         WHERE BILL_ID = l_bill_ids(i);
+        DELETE FROM BILL_REFUND
+         WHERE BILL_ID = l_bill_ids(i);
+        DELETE FROM PAYMENT_HISTORY
+         WHERE BILL_ID = l_bill_ids(i);
+        DELETE FROM BILL_HISTORY
+         WHERE BILL_ID = l_bill_ids(i);
+        DELETE FROM INVENTORY_HISTORY
+         WHERE BILL_ID = l_bill_ids(i);
+        DELETE FROM BILL_DETAIL
+         WHERE BILL_ID = l_bill_ids(i);
+        DELETE FROM V008_BACKUP_BILL
+         WHERE ID = l_bill_ids(i);
+        DELETE FROM V008_BACKUP_BD
+         WHERE BILL_ID = l_bill_ids(i);
+        DELETE FROM V008_BACKUP_HISTORY
+         WHERE BILL_ID = l_bill_ids(i);
+        DELETE FROM BILL
+         WHERE ID = l_bill_ids(i);
+      END LOOP;
+    END IF;
+
+    IF l_customer_ids.COUNT > 0 THEN
+      FOR i IN 1 .. l_customer_ids.COUNT LOOP
+        DELETE FROM BILL_CUSTOMER_REQUEST
+         WHERE CUSTOMER_ID = l_customer_ids(i);
+        DELETE FROM BILL_CHECKOUT_REQUEST
+         WHERE CUSTOMER_ID = l_customer_ids(i);
+        DELETE FROM CART_DETAIL
+         WHERE CART_ID IN (SELECT ID FROM CART WHERE CUSTOMER_ID = l_customer_ids(i));
+        DELETE FROM CART
+         WHERE CUSTOMER_ID = l_customer_ids(i);
+        DELETE FROM ADDRESS
+         WHERE CUSTOMER_ID = l_customer_ids(i);
+        DELETE FROM CUSTOMER
+         WHERE ID = l_customer_ids(i);
+      END LOOP;
+    END IF;
+
+    DELETE FROM USERS
+     WHERE ID BETWEEN 128 AND 151
+       AND ROLE_ID = 1
+       AND CREATED_AT >= TIMESTAMP '2026-11-08 16:45:23'
+       AND CREATED_AT < TIMESTAMP '2026-11-08 16:45:24';
+
+    IF l_detail_ids.COUNT > 0 THEN
+      FOR i IN 1 .. l_detail_ids.COUNT LOOP
+        DELETE FROM CART_DETAIL
+         WHERE PRODUCT_DETAIL_ID = l_detail_ids(i);
+        DELETE FROM BILL_DETAIL
+         WHERE PRODUCT_DETAIL_ID = l_detail_ids(i);
+        DELETE FROM INVENTORY_DOCUMENT_LINE
+         WHERE PRODUCT_DETAIL_ID = l_detail_ids(i);
+        DELETE FROM INVENTORY_HISTORY
+         WHERE PRODUCT_DETAIL_ID = l_detail_ids(i);
+        DELETE FROM STOCK_COST_ADJUSTMENT
+         WHERE PRODUCT_DETAIL_ID = l_detail_ids(i);
+        DELETE FROM V008_BACKUP_BD
+         WHERE PRODUCT_DETAIL_ID = l_detail_ids(i);
+        DELETE FROM V008_BACKUP_LINE
+         WHERE PRODUCT_DETAIL_ID = l_detail_ids(i);
+        DELETE FROM V008_BACKUP_HISTORY
+         WHERE PRODUCT_DETAIL_ID = l_detail_ids(i);
+      END LOOP;
+    END IF;
+
+    IF l_product_ids.COUNT > 0 THEN
+      FOR i IN 1 .. l_product_ids.COUNT LOOP
+        DELETE FROM INVENTORY_COST_OPENING
+         WHERE PRODUCT_ID = l_product_ids(i);
+        DELETE FROM PRODUCT_IMAGE
+         WHERE PRODUCT_ID = l_product_ids(i);
+        DELETE FROM VOUCHER_PRODUCT
+         WHERE PRODUCT_ID = l_product_ids(i);
+        DELETE FROM V008_BACKUP_PD
+         WHERE PRODUCT_ID = l_product_ids(i);
+        DELETE FROM V008_BACKUP_PRODUCT
+         WHERE ID = l_product_ids(i);
+        DELETE FROM PRODUCT_DETAIL
+         WHERE PRODUCT_ID = l_product_ids(i);
+        DELETE FROM PRODUCT
+         WHERE ID = l_product_ids(i);
+      END LOOP;
+    END IF;
+
+    IF l_voucher_ids.COUNT > 0 THEN
+      FOR i IN 1 .. l_voucher_ids.COUNT LOOP
+        SELECT COUNT(*)
+          INTO v_references
+          FROM BILL b
+          JOIN VOUCHER v ON v.CODE = b.VOUCHER_CODE
+         WHERE v.ID = l_voucher_ids(i);
+
+        IF v_references = 0 THEN
+          DELETE FROM VOUCHER_PRODUCT
+           WHERE VOUCHER_ID = l_voucher_ids(i);
+          DELETE FROM ADMIN_AUDIT
+           WHERE OBJECT_TYPE = 'VOUCHER'
+             AND OBJECT_ID = l_voucher_ids(i);
+          DELETE FROM V008_BACKUP_AUDIT
+           WHERE OBJECT_TYPE = 'VOUCHER'
+             AND OBJECT_ID = l_voucher_ids(i);
+          DELETE FROM VOUCHER
+           WHERE ID = l_voucher_ids(i);
+        END IF;
+      END LOOP;
+    END IF;
+
+    IF l_category_ids.COUNT > 0 THEN
+      DELETE FROM CATEGORY
+       WHERE ID BETWEEN 154 AND 160
+         AND PARENT_ID = 153;
+      DELETE FROM CATEGORY
+       WHERE ID = 153
+         AND CATEGORY_NAME = N'Thời trang demo';
+    END IF;
+
+    IF l_brand_ids.COUNT > 0 THEN
+      FOR i IN 1 .. l_brand_ids.COUNT LOOP
+        DELETE FROM BRAND
+         WHERE ID = l_brand_ids(i);
+      END LOOP;
+    END IF;
+
+    INSERT INTO SHOP_MIGRATION (VERSION) VALUES ('V015');
+    COMMIT;
+    DBMS_OUTPUT.PUT_LINE('V015 demo-data cleanup completed; all MANAGER accounts were preserved.');
+  ELSE
+    DBMS_OUTPUT.PUT_LINE('V015 is already recorded; no changes were made.');
+  END IF;
+EXCEPTION
+  WHEN OTHERS THEN
+    ROLLBACK;
+    RAISE;
+END;
+/
+-- END V015__purge_demo_data.sql
+
+-- BEGIN V016__store_banner_settings.sql
+SET DEFINE OFF;
+SET SERVEROUTPUT ON;
+WHENEVER SQLERROR EXIT SQL.SQLCODE ROLLBACK;
+
+-- Run manually as CLOTHING_SHOP after taking a backup and stopping application writers.
+DECLARE
+  v_table_count PLS_INTEGER;
+BEGIN
+  SELECT COUNT(*)
+    INTO v_table_count
+    FROM USER_TABLES
+   WHERE TABLE_NAME = 'STORE_BANNER_SETTINGS';
+
+  IF v_table_count = 0 THEN
+    EXECUTE IMMEDIATE q'~
+      CREATE TABLE STORE_BANNER_SETTINGS (
+        ID NUMBER(1,0) NOT NULL,
+        ENABLED NUMBER(1,0) DEFAULT 0 NOT NULL,
+        IMAGE_URL VARCHAR2(1000 CHAR),
+        UPDATED_AT TIMESTAMP(6) DEFAULT SYSTIMESTAMP NOT NULL,
+        CONSTRAINT PK_STORE_BANNER_SETTINGS PRIMARY KEY (ID),
+        CONSTRAINT CK_STORE_BANNER_SINGLETON CHECK (ID = 1),
+        CONSTRAINT CK_STORE_BANNER_ENABLED CHECK (ENABLED IN (0, 1))
+      )
+    ~';
+  END IF;
+END;
+/
+
+DECLARE
+  v_applied PLS_INTEGER;
+  v_columns PLS_INTEGER;
+  v_constraints PLS_INTEGER;
+  v_rows PLS_INTEGER;
+  v_bad PLS_INTEGER;
+BEGIN
+  SELECT COUNT(*)
+    INTO v_applied
+    FROM SHOP_MIGRATION
+   WHERE VERSION = 'V016';
+  IF v_applied > 1 THEN
+    RAISE_APPLICATION_ERROR(-20016, 'V016 stopped: duplicate migration records exist.');
+  END IF;
+
+  SELECT COUNT(*)
+    INTO v_columns
+    FROM USER_TAB_COLUMNS
+   WHERE TABLE_NAME = 'STORE_BANNER_SETTINGS'
+     AND ((COLUMN_NAME = 'ID' AND DATA_TYPE = 'NUMBER')
+       OR (COLUMN_NAME = 'ENABLED' AND DATA_TYPE = 'NUMBER')
+       OR (COLUMN_NAME = 'IMAGE_URL' AND DATA_TYPE = 'VARCHAR2')
+       OR (COLUMN_NAME = 'UPDATED_AT' AND DATA_TYPE LIKE 'TIMESTAMP%'));
+  IF v_columns <> 4 THEN
+    RAISE_APPLICATION_ERROR(-20016, 'V016 stopped: STORE_BANNER_SETTINGS has an unexpected column layout.');
+  END IF;
+
+  SELECT COUNT(*)
+    INTO v_constraints
+    FROM USER_CONSTRAINTS
+   WHERE TABLE_NAME = 'STORE_BANNER_SETTINGS'
+     AND STATUS = 'ENABLED'
+     AND CONSTRAINT_NAME IN (
+       'PK_STORE_BANNER_SETTINGS',
+       'CK_STORE_BANNER_SINGLETON',
+       'CK_STORE_BANNER_ENABLED'
+     );
+  IF v_constraints <> 3 THEN
+    RAISE_APPLICATION_ERROR(-20016, 'V016 stopped: STORE_BANNER_SETTINGS is missing expected constraints.');
+  END IF;
+
+  SELECT COUNT(*)
+    INTO v_bad
+    FROM STORE_BANNER_SETTINGS
+   WHERE ID IS NULL
+      OR ID <> 1
+      OR ENABLED IS NULL
+      OR ENABLED NOT IN (0, 1)
+      OR (ENABLED = 1 AND (IMAGE_URL IS NULL OR TRIM(IMAGE_URL) IS NULL));
+  IF v_bad > 0 THEN
+    RAISE_APPLICATION_ERROR(-20016, 'V016 stopped: existing banner settings are invalid.');
+  END IF;
+
+  SELECT COUNT(*)
+    INTO v_rows
+    FROM STORE_BANNER_SETTINGS
+   WHERE ID = 1;
+  IF v_rows > 1 THEN
+    RAISE_APPLICATION_ERROR(-20016, 'V016 stopped: duplicate singleton banner settings exist.');
+  END IF;
+
+  IF v_rows = 0 THEN
+    INSERT INTO STORE_BANNER_SETTINGS (ID, ENABLED, IMAGE_URL)
+    VALUES (1, 0, NULL);
+  END IF;
+
+  IF v_applied = 0 THEN
+    INSERT INTO SHOP_MIGRATION (VERSION) VALUES ('V016');
+    DBMS_OUTPUT.PUT_LINE('V016 store banner settings created.');
+  ELSE
+    DBMS_OUTPUT.PUT_LINE('V016 is already recorded; banner settings were verified.');
+  END IF;
+  COMMIT;
+EXCEPTION
+  WHEN OTHERS THEN
+    ROLLBACK;
+    RAISE;
+END;
+/
+-- END V016__store_banner_settings.sql
+
+-- BEGIN V017__store_banner_layouts.sql
+SET DEFINE OFF;
+SET SERVEROUTPUT ON;
+WHENEVER SQLERROR EXIT SQL.SQLCODE ROLLBACK;
+
+-- Run manually as CLOTHING_SHOP after taking a backup and stopping application writers.
+DECLARE
+  v_count PLS_INTEGER;
+BEGIN
+  SELECT COUNT(*) INTO v_count FROM SHOP_MIGRATION WHERE VERSION = 'V016';
+  IF v_count <> 1 THEN
+    RAISE_APPLICATION_ERROR(-20017, 'V017 stopped: V016 store banner settings must be applied first.');
+  END IF;
+
+  SELECT COUNT(*) INTO v_count
+    FROM USER_TAB_COLUMNS
+   WHERE TABLE_NAME = 'STORE_BANNER_SETTINGS' AND COLUMN_NAME = 'LAYOUT';
+  IF v_count = 0 THEN
+    EXECUTE IMMEDIATE q'~ALTER TABLE STORE_BANNER_SETTINGS
+      ADD (LAYOUT VARCHAR2(20 CHAR) DEFAULT 'SINGLE' NOT NULL)~';
+  END IF;
+
+  SELECT COUNT(*) INTO v_count
+    FROM USER_TAB_COLUMNS
+   WHERE TABLE_NAME = 'STORE_BANNER_SETTINGS' AND COLUMN_NAME = 'IMAGE_URL_2';
+  IF v_count = 0 THEN
+    EXECUTE IMMEDIATE q'~ALTER TABLE STORE_BANNER_SETTINGS ADD (IMAGE_URL_2 VARCHAR2(1000 CHAR))~';
+  END IF;
+
+  SELECT COUNT(*) INTO v_count
+    FROM USER_TAB_COLUMNS
+   WHERE TABLE_NAME = 'STORE_BANNER_SETTINGS' AND COLUMN_NAME = 'IMAGE_URL_3';
+  IF v_count = 0 THEN
+    EXECUTE IMMEDIATE q'~ALTER TABLE STORE_BANNER_SETTINGS ADD (IMAGE_URL_3 VARCHAR2(1000 CHAR))~';
+  END IF;
+
+  SELECT COUNT(*) INTO v_count
+    FROM USER_TAB_COLUMNS
+   WHERE TABLE_NAME = 'STORE_BANNER_SETTINGS' AND COLUMN_NAME = 'IMAGE_URL_4';
+  IF v_count = 0 THEN
+    EXECUTE IMMEDIATE q'~ALTER TABLE STORE_BANNER_SETTINGS ADD (IMAGE_URL_4 VARCHAR2(1000 CHAR))~';
+  END IF;
+
+  SELECT COUNT(*) INTO v_count
+    FROM USER_TAB_COLUMNS
+   WHERE TABLE_NAME = 'STORE_BANNER_SETTINGS' AND COLUMN_NAME = 'IMAGE_URL_5';
+  IF v_count = 0 THEN
+    EXECUTE IMMEDIATE q'~ALTER TABLE STORE_BANNER_SETTINGS ADD (IMAGE_URL_5 VARCHAR2(1000 CHAR))~';
+  END IF;
+
+  SELECT COUNT(*) INTO v_count
+    FROM USER_CONSTRAINTS
+   WHERE TABLE_NAME = 'STORE_BANNER_SETTINGS'
+     AND CONSTRAINT_NAME = 'CK_STORE_BANNER_LAYOUT';
+  IF v_count = 0 THEN
+    EXECUTE IMMEDIATE q'~ALTER TABLE STORE_BANNER_SETTINGS
+      ADD CONSTRAINT CK_STORE_BANNER_LAYOUT
+      CHECK (LAYOUT IN ('SINGLE', 'LARGE_LEFT_2', 'LARGE_LEFT_4', 'CAROUSEL'))~';
+  END IF;
+END;
+/
+
+DECLARE
+  v_applied PLS_INTEGER;
+  v_columns PLS_INTEGER;
+  v_layout_constraint PLS_INTEGER;
+  v_rows PLS_INTEGER;
+  v_bad PLS_INTEGER;
+BEGIN
+  SELECT COUNT(*) INTO v_applied FROM SHOP_MIGRATION WHERE VERSION = 'V017';
+  IF v_applied > 1 THEN
+    RAISE_APPLICATION_ERROR(-20017, 'V017 stopped: duplicate migration records exist.');
+  END IF;
+
+  SELECT COUNT(*)
+    INTO v_columns
+    FROM USER_TAB_COLUMNS
+   WHERE TABLE_NAME = 'STORE_BANNER_SETTINGS'
+     AND ((COLUMN_NAME = 'LAYOUT' AND DATA_TYPE = 'VARCHAR2' AND CHAR_LENGTH = 20)
+       OR (COLUMN_NAME IN ('IMAGE_URL_2', 'IMAGE_URL_3', 'IMAGE_URL_4', 'IMAGE_URL_5')
+           AND DATA_TYPE = 'VARCHAR2' AND CHAR_LENGTH = 1000));
+  IF v_columns <> 5 THEN
+    RAISE_APPLICATION_ERROR(-20017, 'V017 stopped: banner layout columns have an unexpected definition.');
+  END IF;
+
+  SELECT COUNT(*)
+    INTO v_layout_constraint
+    FROM USER_CONSTRAINTS
+   WHERE TABLE_NAME = 'STORE_BANNER_SETTINGS'
+     AND CONSTRAINT_NAME = 'CK_STORE_BANNER_LAYOUT'
+     AND CONSTRAINT_TYPE = 'C'
+     AND STATUS = 'ENABLED';
+  IF v_layout_constraint <> 1 THEN
+    RAISE_APPLICATION_ERROR(-20017, 'V017 stopped: the banner layout check constraint is missing or disabled.');
+  END IF;
+
+  SELECT COUNT(*) INTO v_rows FROM STORE_BANNER_SETTINGS WHERE ID = 1;
+  IF v_rows <> 1 THEN
+    RAISE_APPLICATION_ERROR(-20017, 'V017 stopped: the singleton banner settings row is missing or duplicated.');
+  END IF;
+
+  SELECT COUNT(*)
+    INTO v_bad
+    FROM STORE_BANNER_SETTINGS
+   WHERE LAYOUT IS NULL
+      OR LAYOUT NOT IN ('SINGLE', 'LARGE_LEFT_2', 'LARGE_LEFT_4', 'CAROUSEL')
+      OR (ENABLED = 1 AND LAYOUT = 'SINGLE'
+          AND (IMAGE_URL IS NULL OR TRIM(IMAGE_URL) IS NULL))
+      OR (ENABLED = 1 AND LAYOUT = 'LARGE_LEFT_2'
+          AND (IMAGE_URL IS NULL OR TRIM(IMAGE_URL) IS NULL
+            OR IMAGE_URL_2 IS NULL OR TRIM(IMAGE_URL_2) IS NULL
+            OR IMAGE_URL_3 IS NULL OR TRIM(IMAGE_URL_3) IS NULL))
+      OR (ENABLED = 1 AND LAYOUT = 'LARGE_LEFT_4'
+          AND (IMAGE_URL IS NULL OR TRIM(IMAGE_URL) IS NULL
+            OR IMAGE_URL_2 IS NULL OR TRIM(IMAGE_URL_2) IS NULL
+            OR IMAGE_URL_3 IS NULL OR TRIM(IMAGE_URL_3) IS NULL
+            OR IMAGE_URL_4 IS NULL OR TRIM(IMAGE_URL_4) IS NULL
+            OR IMAGE_URL_5 IS NULL OR TRIM(IMAGE_URL_5) IS NULL))
+      OR (ENABLED = 1 AND LAYOUT = 'CAROUSEL'
+          AND ((CASE WHEN IMAGE_URL IS NOT NULL AND TRIM(IMAGE_URL) IS NOT NULL THEN 1 ELSE 0 END)
+             + (CASE WHEN IMAGE_URL_2 IS NOT NULL AND TRIM(IMAGE_URL_2) IS NOT NULL THEN 1 ELSE 0 END)
+             + (CASE WHEN IMAGE_URL_3 IS NOT NULL AND TRIM(IMAGE_URL_3) IS NOT NULL THEN 1 ELSE 0 END)
+             + (CASE WHEN IMAGE_URL_4 IS NOT NULL AND TRIM(IMAGE_URL_4) IS NOT NULL THEN 1 ELSE 0 END)
+             + (CASE WHEN IMAGE_URL_5 IS NOT NULL AND TRIM(IMAGE_URL_5) IS NOT NULL THEN 1 ELSE 0 END)) < 2);
+  IF v_bad > 0 THEN
+    RAISE_APPLICATION_ERROR(-20017, 'V017 stopped: existing banner layout or image data is invalid.');
+  END IF;
+
+  IF v_applied = 0 THEN
+    INSERT INTO SHOP_MIGRATION (VERSION) VALUES ('V017');
+    DBMS_OUTPUT.PUT_LINE('V017 banner layouts created.');
+  ELSE
+    DBMS_OUTPUT.PUT_LINE('V017 is already recorded; banner layout settings were verified.');
+  END IF;
+  COMMIT;
+EXCEPTION
+  WHEN OTHERS THEN
+    ROLLBACK;
+    RAISE;
+END;
+/
+-- END V017__store_banner_layouts.sql
+
+-- BEGIN V018__store_banner_carousel.sql
+SET DEFINE OFF;
+SET SERVEROUTPUT ON;
+WHENEVER SQLERROR EXIT SQL.SQLCODE ROLLBACK;
+
+-- Run manually as CLOTHING_SHOP after taking a backup and stopping application writers.
+DECLARE
+  v_v017 PLS_INTEGER;
+  v_applied PLS_INTEGER;
+  v_columns PLS_INTEGER;
+  v_constraint PLS_INTEGER;
+  v_rows PLS_INTEGER;
+  v_bad PLS_INTEGER;
+BEGIN
+  SELECT COUNT(*) INTO v_v017 FROM SHOP_MIGRATION WHERE VERSION = 'V017';
+  IF v_v017 <> 1 THEN
+    RAISE_APPLICATION_ERROR(-20018, 'V018 stopped: V017 banner layouts must be applied exactly once.');
+  END IF;
+
+  SELECT COUNT(*)
+    INTO v_columns
+    FROM USER_TAB_COLUMNS
+   WHERE TABLE_NAME = 'STORE_BANNER_SETTINGS'
+     AND ((COLUMN_NAME = 'LAYOUT' AND DATA_TYPE = 'VARCHAR2' AND CHAR_LENGTH = 20)
+       OR (COLUMN_NAME IN ('IMAGE_URL_2', 'IMAGE_URL_3', 'IMAGE_URL_4', 'IMAGE_URL_5')
+           AND DATA_TYPE = 'VARCHAR2' AND CHAR_LENGTH = 1000));
+  IF v_columns <> 5 THEN
+    RAISE_APPLICATION_ERROR(-20018, 'V018 stopped: banner layout columns have an unexpected definition.');
+  END IF;
+
+  SELECT COUNT(*) INTO v_applied FROM SHOP_MIGRATION WHERE VERSION = 'V018';
+  IF v_applied > 1 THEN
+    RAISE_APPLICATION_ERROR(-20018, 'V018 stopped: duplicate migration records exist.');
+  END IF;
+
+  SELECT COUNT(*)
+    INTO v_constraint
+    FROM USER_CONSTRAINTS
+   WHERE TABLE_NAME = 'STORE_BANNER_SETTINGS'
+     AND CONSTRAINT_NAME = 'CK_STORE_BANNER_LAYOUT'
+     AND CONSTRAINT_TYPE = 'C'
+     AND STATUS = 'ENABLED';
+  IF v_constraint <> 1 THEN
+    RAISE_APPLICATION_ERROR(-20018, 'V018 stopped: the enabled banner layout constraint is missing.');
+  END IF;
+
+  SELECT COUNT(*) INTO v_rows FROM STORE_BANNER_SETTINGS;
+  IF v_rows <> 1 THEN
+    RAISE_APPLICATION_ERROR(-20018, 'V018 stopped: the singleton banner settings row is missing or duplicated.');
+  END IF;
+
+  SELECT COUNT(*)
+    INTO v_bad
+    FROM STORE_BANNER_SETTINGS
+   WHERE LAYOUT IS NULL
+      OR LAYOUT NOT IN ('SINGLE', 'LARGE_LEFT_2', 'LARGE_LEFT_4', 'CAROUSEL')
+      OR (ENABLED = 1 AND LAYOUT = 'SINGLE'
+          AND (IMAGE_URL IS NULL OR TRIM(IMAGE_URL) IS NULL))
+      OR (ENABLED = 1 AND LAYOUT = 'LARGE_LEFT_2'
+          AND (IMAGE_URL IS NULL OR TRIM(IMAGE_URL) IS NULL
+            OR IMAGE_URL_2 IS NULL OR TRIM(IMAGE_URL_2) IS NULL
+            OR IMAGE_URL_3 IS NULL OR TRIM(IMAGE_URL_3) IS NULL))
+      OR (ENABLED = 1 AND LAYOUT = 'LARGE_LEFT_4'
+          AND (IMAGE_URL IS NULL OR TRIM(IMAGE_URL) IS NULL
+            OR IMAGE_URL_2 IS NULL OR TRIM(IMAGE_URL_2) IS NULL
+            OR IMAGE_URL_3 IS NULL OR TRIM(IMAGE_URL_3) IS NULL
+            OR IMAGE_URL_4 IS NULL OR TRIM(IMAGE_URL_4) IS NULL
+            OR IMAGE_URL_5 IS NULL OR TRIM(IMAGE_URL_5) IS NULL))
+      OR (ENABLED = 1 AND LAYOUT = 'CAROUSEL'
+          AND ((CASE WHEN IMAGE_URL IS NOT NULL AND TRIM(IMAGE_URL) IS NOT NULL THEN 1 ELSE 0 END)
+             + (CASE WHEN IMAGE_URL_2 IS NOT NULL AND TRIM(IMAGE_URL_2) IS NOT NULL THEN 1 ELSE 0 END)
+             + (CASE WHEN IMAGE_URL_3 IS NOT NULL AND TRIM(IMAGE_URL_3) IS NOT NULL THEN 1 ELSE 0 END)
+             + (CASE WHEN IMAGE_URL_4 IS NOT NULL AND TRIM(IMAGE_URL_4) IS NOT NULL THEN 1 ELSE 0 END)
+             + (CASE WHEN IMAGE_URL_5 IS NOT NULL AND TRIM(IMAGE_URL_5) IS NOT NULL THEN 1 ELSE 0 END)) < 2);
+  IF v_bad > 0 THEN
+    RAISE_APPLICATION_ERROR(-20018, 'V018 stopped: existing banner layout or image data is invalid.');
+  END IF;
+
+  EXECUTE IMMEDIATE 'ALTER TABLE STORE_BANNER_SETTINGS DROP CONSTRAINT CK_STORE_BANNER_LAYOUT';
+  EXECUTE IMMEDIATE q'~ALTER TABLE STORE_BANNER_SETTINGS
+    ADD CONSTRAINT CK_STORE_BANNER_LAYOUT
+    CHECK (LAYOUT IN ('SINGLE', 'LARGE_LEFT_2', 'LARGE_LEFT_4', 'CAROUSEL'))~';
+
+  IF v_applied = 0 THEN
+    INSERT INTO SHOP_MIGRATION (VERSION) VALUES ('V018');
+    DBMS_OUTPUT.PUT_LINE('V018 carousel banner layout enabled.');
+  ELSE
+    DBMS_OUTPUT.PUT_LINE('V018 is already recorded; carousel banner settings were verified.');
+  END IF;
+  COMMIT;
+EXCEPTION
+  WHEN OTHERS THEN
+    ROLLBACK;
+    RAISE;
+END;
+/
+-- END V018__store_banner_carousel.sql
+
+-- BEGIN V019__store_banner_slot_carousels.sql
+SET DEFINE OFF;
+SET SERVEROUTPUT ON;
+WHENEVER SQLERROR EXIT SQL.SQLCODE ROLLBACK;
+
+-- Run manually as CLOTHING_SHOP after taking a backup and stopping application writers.
+DECLARE
+  v_v018 PLS_INTEGER;
+  v_applied PLS_INTEGER;
+  v_table PLS_INTEGER;
+  v_columns PLS_INTEGER;
+  v_constraints PLS_INTEGER;
+BEGIN
+  SELECT COUNT(*) INTO v_v018 FROM SHOP_MIGRATION WHERE VERSION = 'V018';
+  IF v_v018 <> 1 THEN
+    RAISE_APPLICATION_ERROR(-20019, 'V019 stopped: V018 banner layouts must be applied exactly once.');
+  END IF;
+
+  SELECT COUNT(*) INTO v_applied FROM SHOP_MIGRATION WHERE VERSION = 'V019';
+  IF v_applied > 1 THEN
+    RAISE_APPLICATION_ERROR(-20019, 'V019 stopped: duplicate migration records exist.');
+  END IF;
+
+  SELECT COUNT(*) INTO v_table FROM USER_TABLES WHERE TABLE_NAME = 'STORE_BANNER_SLOT_IMAGES';
+  IF v_table = 0 THEN
+    IF v_applied = 1 THEN
+      RAISE_APPLICATION_ERROR(-20019, 'V019 stopped: the recorded banner slot image table is missing.');
+    END IF;
+    EXECUTE IMMEDIATE q'~CREATE TABLE STORE_BANNER_SLOT_IMAGES (
+      SETTINGS_ID NUMBER(1,0) DEFAULT 1 NOT NULL,
+      SLOT_INDEX NUMBER(1,0) NOT NULL,
+      IMAGE_ORDER NUMBER(2,0) NOT NULL,
+      IMAGE_URL VARCHAR2(1000 CHAR) NOT NULL,
+      CONSTRAINT PK_STORE_BANNER_SLOT_IMAGES
+        PRIMARY KEY (SETTINGS_ID, SLOT_INDEX, IMAGE_ORDER),
+      CONSTRAINT CK_STORE_BANNER_SLOT_SETTINGS CHECK (SETTINGS_ID = 1),
+      CONSTRAINT CK_STORE_BANNER_SLOT_INDEX CHECK (SLOT_INDEX BETWEEN 1 AND 5),
+      CONSTRAINT CK_STORE_BANNER_IMAGE_ORDER CHECK (IMAGE_ORDER BETWEEN 1 AND 10),
+      CONSTRAINT FK_STORE_BANNER_SLOT_SETTINGS
+        FOREIGN KEY (SETTINGS_ID) REFERENCES STORE_BANNER_SETTINGS(ID) ON DELETE CASCADE
+    )~';
+  END IF;
+
+  SELECT COUNT(*)
+    INTO v_columns
+    FROM USER_TAB_COLUMNS
+   WHERE TABLE_NAME = 'STORE_BANNER_SLOT_IMAGES'
+     AND ((COLUMN_NAME = 'SETTINGS_ID' AND DATA_TYPE = 'NUMBER' AND DATA_PRECISION = 1)
+       OR (COLUMN_NAME = 'SLOT_INDEX' AND DATA_TYPE = 'NUMBER' AND DATA_PRECISION = 1)
+       OR (COLUMN_NAME = 'IMAGE_ORDER' AND DATA_TYPE = 'NUMBER' AND DATA_PRECISION = 2)
+       OR (COLUMN_NAME = 'IMAGE_URL' AND DATA_TYPE = 'VARCHAR2' AND CHAR_LENGTH = 1000));
+  IF v_columns <> 4 THEN
+    RAISE_APPLICATION_ERROR(-20019, 'V019 stopped: banner slot image columns have an unexpected definition.');
+  END IF;
+
+  SELECT COUNT(*)
+    INTO v_constraints
+    FROM USER_CONSTRAINTS
+   WHERE TABLE_NAME = 'STORE_BANNER_SLOT_IMAGES'
+     AND STATUS = 'ENABLED'
+     AND CONSTRAINT_NAME IN (
+       'PK_STORE_BANNER_SLOT_IMAGES',
+       'CK_STORE_BANNER_SLOT_SETTINGS',
+       'CK_STORE_BANNER_SLOT_INDEX',
+       'CK_STORE_BANNER_IMAGE_ORDER',
+       'FK_STORE_BANNER_SLOT_SETTINGS'
+     );
+  IF v_constraints <> 5 THEN
+    RAISE_APPLICATION_ERROR(-20019, 'V019 stopped: banner slot image constraints are missing or disabled.');
+  END IF;
+END;
+/
+
+DECLARE
+  v_applied PLS_INTEGER;
+  v_constraints PLS_INTEGER;
+  v_rows PLS_INTEGER;
+  v_singleton_rows PLS_INTEGER;
+  v_bad PLS_INTEGER;
+  v_layout STORE_BANNER_SETTINGS.LAYOUT%TYPE;
+  v_url1 STORE_BANNER_SETTINGS.IMAGE_URL%TYPE;
+  v_url2 STORE_BANNER_SETTINGS.IMAGE_URL_2%TYPE;
+  v_url3 STORE_BANNER_SETTINGS.IMAGE_URL_3%TYPE;
+  v_url4 STORE_BANNER_SETTINGS.IMAGE_URL_4%TYPE;
+  v_url5 STORE_BANNER_SETTINGS.IMAGE_URL_5%TYPE;
+  v_url STORE_BANNER_SETTINGS.IMAGE_URL%TYPE;
+  v_order PLS_INTEGER;
+
+  PROCEDURE ensure_image(p_slot PLS_INTEGER, p_order PLS_INTEGER, p_url VARCHAR2) IS
+    v_conflicts PLS_INTEGER;
+  BEGIN
+    SELECT COUNT(*)
+      INTO v_conflicts
+      FROM STORE_BANNER_SLOT_IMAGES
+     WHERE SETTINGS_ID = 1
+       AND SLOT_INDEX = p_slot
+       AND IMAGE_ORDER = p_order
+       AND IMAGE_URL <> p_url;
+    IF v_conflicts > 0 THEN
+      RAISE_APPLICATION_ERROR(-20019, 'V019 stopped: existing slot image data conflicts with legacy banner settings.');
+    END IF;
+
+    INSERT INTO STORE_BANNER_SLOT_IMAGES (SETTINGS_ID, SLOT_INDEX, IMAGE_ORDER, IMAGE_URL)
+    SELECT 1, p_slot, p_order, p_url
+      FROM DUAL
+     WHERE NOT EXISTS (
+       SELECT 1
+         FROM STORE_BANNER_SLOT_IMAGES
+        WHERE SETTINGS_ID = 1 AND SLOT_INDEX = p_slot AND IMAGE_ORDER = p_order
+     );
+  END;
+BEGIN
+  SELECT COUNT(*) INTO v_applied FROM SHOP_MIGRATION WHERE VERSION = 'V019';
+
+  SELECT COUNT(*) INTO v_rows FROM STORE_BANNER_SETTINGS;
+  SELECT COUNT(*) INTO v_singleton_rows FROM STORE_BANNER_SETTINGS WHERE ID = 1;
+  IF v_rows <> 1 OR v_singleton_rows <> 1 THEN
+    RAISE_APPLICATION_ERROR(-20019, 'V019 stopped: the singleton banner settings row is missing or duplicated.');
+  END IF;
+
+  IF v_applied = 0 THEN
+    SELECT LAYOUT, IMAGE_URL, IMAGE_URL_2, IMAGE_URL_3, IMAGE_URL_4, IMAGE_URL_5
+      INTO v_layout, v_url1, v_url2, v_url3, v_url4, v_url5
+      FROM STORE_BANNER_SETTINGS
+     WHERE ID = 1;
+
+    IF v_layout = 'CAROUSEL' THEN
+      v_order := 0;
+      FOR slot_index IN 1..5 LOOP
+        v_url := CASE slot_index
+          WHEN 1 THEN v_url1
+          WHEN 2 THEN v_url2
+          WHEN 3 THEN v_url3
+          WHEN 4 THEN v_url4
+          WHEN 5 THEN v_url5
+        END;
+        IF v_url IS NOT NULL AND TRIM(v_url) IS NOT NULL THEN
+          v_order := v_order + 1;
+          ensure_image(1, v_order, v_url);
+        END IF;
+      END LOOP;
+
+      UPDATE STORE_BANNER_SETTINGS
+         SET LAYOUT = 'SINGLE',
+             IMAGE_URL = (SELECT IMAGE_URL FROM STORE_BANNER_SLOT_IMAGES
+                           WHERE SETTINGS_ID = 1 AND SLOT_INDEX = 1 AND IMAGE_ORDER = 1),
+             IMAGE_URL_2 = NULL,
+             IMAGE_URL_3 = NULL,
+             IMAGE_URL_4 = NULL,
+             IMAGE_URL_5 = NULL
+       WHERE ID = 1;
+    ELSE
+      FOR slot_index IN 1..5 LOOP
+        v_url := CASE slot_index
+          WHEN 1 THEN v_url1
+          WHEN 2 THEN v_url2
+          WHEN 3 THEN v_url3
+          WHEN 4 THEN v_url4
+          WHEN 5 THEN v_url5
+        END;
+        IF v_url IS NOT NULL AND TRIM(v_url) IS NOT NULL THEN
+          ensure_image(slot_index, 1, v_url);
+        END IF;
+      END LOOP;
+    END IF;
+  END IF;
+
+  SELECT COUNT(*)
+    INTO v_bad
+    FROM STORE_BANNER_SETTINGS s
+   WHERE s.LAYOUT IS NULL
+      OR s.LAYOUT NOT IN ('SINGLE', 'LARGE_LEFT_2', 'LARGE_LEFT_4')
+      OR (s.ENABLED = 1 AND
+          (SELECT COUNT(*) FROM STORE_BANNER_SLOT_IMAGES i
+            WHERE i.SETTINGS_ID = s.ID AND i.SLOT_INDEX = 1) = 0)
+      OR (s.ENABLED = 1 AND s.LAYOUT IN ('LARGE_LEFT_2', 'LARGE_LEFT_4')
+          AND (SELECT COUNT(*) FROM STORE_BANNER_SLOT_IMAGES i
+                WHERE i.SETTINGS_ID = s.ID AND i.SLOT_INDEX = 2) = 0)
+      OR (s.ENABLED = 1 AND s.LAYOUT IN ('LARGE_LEFT_2', 'LARGE_LEFT_4')
+          AND (SELECT COUNT(*) FROM STORE_BANNER_SLOT_IMAGES i
+                WHERE i.SETTINGS_ID = s.ID AND i.SLOT_INDEX = 3) = 0)
+      OR (s.ENABLED = 1 AND s.LAYOUT = 'LARGE_LEFT_4'
+          AND (SELECT COUNT(*) FROM STORE_BANNER_SLOT_IMAGES i
+                WHERE i.SETTINGS_ID = s.ID AND i.SLOT_INDEX = 4) = 0)
+      OR (s.ENABLED = 1 AND s.LAYOUT = 'LARGE_LEFT_4'
+          AND (SELECT COUNT(*) FROM STORE_BANNER_SLOT_IMAGES i
+                WHERE i.SETTINGS_ID = s.ID AND i.SLOT_INDEX = 5) = 0);
+  IF v_bad > 0 THEN
+    RAISE_APPLICATION_ERROR(-20019, 'V019 stopped: existing banner layout or slot image data is invalid.');
+  END IF;
+
+  SELECT COUNT(*)
+    INTO v_bad
+    FROM (
+      SELECT SLOT_INDEX, COUNT(*) image_count, MIN(IMAGE_ORDER) first_order,
+             MAX(IMAGE_ORDER) last_order
+        FROM STORE_BANNER_SLOT_IMAGES
+       WHERE SETTINGS_ID = 1
+       GROUP BY SLOT_INDEX
+      HAVING COUNT(*) > 10 OR MIN(IMAGE_ORDER) <> 1 OR MAX(IMAGE_ORDER) <> COUNT(*)
+    );
+  IF v_bad > 0 THEN
+    RAISE_APPLICATION_ERROR(-20019, 'V019 stopped: banner slot images exceed limits or have gaps in order.');
+  END IF;
+
+  SELECT COUNT(*)
+    INTO v_constraints
+    FROM USER_CONSTRAINTS
+   WHERE TABLE_NAME = 'STORE_BANNER_SETTINGS'
+     AND CONSTRAINT_NAME = 'CK_STORE_BANNER_LAYOUT';
+  IF v_constraints > 1 THEN
+    RAISE_APPLICATION_ERROR(-20019, 'V019 stopped: the banner layout constraint is ambiguous.');
+  ELSIF v_constraints = 1 THEN
+    SELECT COUNT(*)
+      INTO v_bad
+      FROM USER_CONSTRAINTS
+     WHERE TABLE_NAME = 'STORE_BANNER_SETTINGS'
+       AND CONSTRAINT_NAME = 'CK_STORE_BANNER_LAYOUT'
+       AND CONSTRAINT_TYPE = 'C';
+    IF v_bad <> 1 THEN
+      RAISE_APPLICATION_ERROR(-20019, 'V019 stopped: the banner layout constraint has an unexpected type.');
+    END IF;
+    EXECUTE IMMEDIATE 'ALTER TABLE STORE_BANNER_SETTINGS DROP CONSTRAINT CK_STORE_BANNER_LAYOUT';
+  END IF;
+  EXECUTE IMMEDIATE q'~ALTER TABLE STORE_BANNER_SETTINGS
+    ADD CONSTRAINT CK_STORE_BANNER_LAYOUT
+    CHECK (LAYOUT IN ('SINGLE', 'LARGE_LEFT_2', 'LARGE_LEFT_4'))~';
+
+  IF v_applied = 0 THEN
+    INSERT INTO SHOP_MIGRATION (VERSION) VALUES ('V019');
+    DBMS_OUTPUT.PUT_LINE('V019 per-slot banner carousels enabled.');
+  ELSE
+    DBMS_OUTPUT.PUT_LINE('V019 is already recorded; per-slot banner images were verified.');
+  END IF;
+  COMMIT;
+EXCEPTION
+  WHEN OTHERS THEN
+    ROLLBACK;
+    RAISE;
+END;
+/
+-- END V019__store_banner_slot_carousels.sql

@@ -108,11 +108,7 @@ class ProxyHandler(BaseHTTPRequestHandler):
             name: value
             for name, value in self.headers.items()
             if name.lower() not in excluded_headers
-            and not (
-                self._is_admin_request()
-                and name.lower() == "origin"
-                and self._is_same_origin(value)
-            )
+            and not (name.lower() == "origin" and self._is_same_origin(value))
             and name.lower() not in {
                 "host",
                 "forwarded",
