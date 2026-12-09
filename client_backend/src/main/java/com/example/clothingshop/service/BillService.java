@@ -159,6 +159,62 @@ public class BillService {
         return repo.findAvailableVouchers(customerId);
     }
 
+    @Transactional(readOnly = true)
+    public List<CustomerVoucherView> availableVouchers(
+            long customerId, List<Long> productDetailIds) {
+        return repo.findAvailableVouchers(customerId, productDetailIds);
+    }
+
+    @Transactional(readOnly = true)
+    public List<CustomerVoucherView> availableVouchersForCheckout(
+            long customerId, List<BillRequest.Item> items) {
+        validateItems(items);
+        List<Long> productDetailIds =
+                items.stream().map(BillRequest.Item::productDetailId).toList();
+        Map<Long, BigDecimal> prices = new HashMap<>();
+        Map<Long, Long> productIdsByDetail = new HashMap<>();
+        Map<Long, BillRepository.CheckoutProductData> productData =
+                repo.findCheckoutProductData(productDetailIds);
+        BigDecimal subtotal = BigDecimal.ZERO;
+        for (BillRequest.Item item : items) {
+            BillRepository.CheckoutProductData data = productData.get(item.productDetailId());
+            if (data == null) {
+                throw new BusinessException(
+                        "Sản phẩm chi tiết không tồn tại hoặc đã ngừng bán: "
+                                + item.productDetailId());
+            }
+            BigDecimal price = data.price();
+            prices.put(item.productDetailId(), price);
+            productIdsByDetail.put(item.productDetailId(), data.productId());
+            subtotal = subtotal.add(price.multiply(BigDecimal.valueOf(item.quantity())));
+        }
+
+        List<CustomerVoucherView> candidates =
+                repo.findAvailableVouchers(customerId, productDetailIds);
+        if (candidates.isEmpty()) return candidates;
+
+        Map<Long, List<Long>> eligibleProductIdsByVoucher =
+                repo.findVoucherProductIds(candidates.stream().map(CustomerVoucherView::id).toList());
+        return candidates.stream()
+                .filter(voucher -> {
+                    List<Long> eligibleProductIds =
+                            eligibleProductIdsByVoucher.getOrDefault(voucher.id(), List.of());
+                    BigDecimal eligibleSubtotal = BigDecimal.ZERO;
+                    for (BillRequest.Item item : items) {
+                        Long productId = productIdsByDetail.get(item.productDetailId());
+                        if (eligibleProductIds.isEmpty() || eligibleProductIds.contains(productId)) {
+                            eligibleSubtotal = eligibleSubtotal.add(
+                                    prices.get(item.productDetailId())
+                                            .multiply(BigDecimal.valueOf(item.quantity())));
+                        }
+                    }
+                    return eligibleSubtotal.signum() > 0
+                            && voucher.minOrder() != null
+                            && eligibleSubtotal.compareTo(voucher.minOrder()) >= 0;
+                })
+                .toList();
+    }
+
     private BigDecimal eligibleSubtotal(String code, List<BillRequest.Item> items,
                                         Map<Long, BigDecimal> prices, BigDecimal subtotal) {
         if (code == null || code.isBlank()) return BigDecimal.ZERO;

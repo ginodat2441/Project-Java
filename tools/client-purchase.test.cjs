@@ -26,7 +26,7 @@ async function page(url,{badQuote=false}={}){
   else if(route==='/api/products/1')data=product;
   else if(route==='/api/products')data={items:Array.from({length:15},(_,i)=>({...product,id:i+1,minPrice:200000+i})),page:Number(u.searchParams.get('page')||1),totalPages:2,total:17};
   else if(route==='/api/brands')data={items:[]};
-  else if(route==='/api/vouchers')data=[];
+  else if(route==='/api/vouchers'||route==='/api/vouchers/checkout')data=[];
   else if(route==='/api/addresses'&&options.method==='POST')data={id:3};
   else if(route==='/api/addresses')data=[{id:3,receiverName:'Khách thử',receiverPhone:'0900000000',province:'Hà Nội',ward:'Phường A',detailAddress:'Số 1',isDefault:true}];
   else if(route==='/api/bills'&&(!options.method||options.method==='GET'))data=[];
@@ -82,6 +82,9 @@ test('direct checkout quotes real item then creates one order without removing e
   const form=p.doc.querySelector('.checkout-form');form.reportValidity=()=>true;form.dispatchEvent(new p.w.Event('submit',{bubbles:true,cancelable:true}));await tick();
   const orders=p.calls.filter(x=>new URL(x.url).pathname==='/api/bills'&&x.options.method==='POST');assert.equal(orders.length,1);
   assert.deepEqual(JSON.parse(orders[0].options.body).items,[{productDetailId:12,quantity:1}]);
+  const vouchers=p.calls.find(x=>new URL(x.url).pathname==='/api/vouchers/checkout');
+  assert.equal(vouchers.options.method,'POST');
+  assert.deepEqual(JSON.parse(vouchers.options.body).items,[{productDetailId:12,quantity:1}]);
   assert.equal(p.calls.some(x=>x.url.includes('/api/carts/')&&['POST','PUT','DELETE'].includes(x.options.method)),false);
   assert.match(p.doc.querySelector('main').textContent,/TEST99/);
  }finally{p.close();}

@@ -7,6 +7,7 @@ import com.example.clothingshop.common.BusinessException;
 import com.example.clothingshop.dto.request.BillRequest;
 import com.example.clothingshop.dto.request.VoucherQuoteRequest;
 import com.example.clothingshop.repositories.BillRepository;
+import com.example.clothingshop.view.CustomerVoucherView;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
@@ -52,6 +53,42 @@ class BillServiceVoucherTest {
         assertEquals(8L, repo.checkedCustomerId);
     }
 
+    @Test
+    void checkoutVoucherListFiltersMinimumAgainstEligibleProductSubtotal() {
+        var repo = new CheckoutVoucherRepository();
+        repo.candidates = List.of(
+                voucher(1L, "RESTRICTED_TOO_HIGH", 100001),
+                voucher(2L, "RESTRICTED_MATCH", 100000),
+                voucher(3L, "ALL_PRODUCTS_MATCH", 300000));
+        repo.productData = Map.of(
+                11L, new BillRepository.CheckoutProductData(1L, BigDecimal.valueOf(100000)),
+                22L, new BillRepository.CheckoutProductData(2L, BigDecimal.valueOf(200000)));
+        repo.voucherProductIds = Map.of(
+                1L, List.of(1L),
+                2L, List.of(1L));
+        var service = new BillService(repo, new SePayService(""), BigDecimal.valueOf(30000));
+
+        var available = service.availableVouchersForCheckout(7L, List.of(
+                new BillRequest.Item(11L, 1),
+                new BillRequest.Item(22L, 1)));
+
+        assertEquals(
+                List.of("RESTRICTED_MATCH", "ALL_PRODUCTS_MATCH"),
+                available.stream().map(CustomerVoucherView::code).toList());
+    }
+
+    private static CustomerVoucherView voucher(long id, String code, long minOrder) {
+        return new CustomerVoucherView(
+                id,
+                code,
+                "FIXED",
+                BigDecimal.valueOf(10000),
+                BigDecimal.valueOf(minOrder),
+                BigDecimal.ZERO,
+                null,
+                null);
+    }
+
     private static final class VoucherRepository extends BillRepository {
         private int claimCount;
         private long checkedCustomerId;
@@ -91,6 +128,33 @@ class BillServiceVoucherTest {
         public int claimVoucher(long voucherId, long customerId, BigDecimal eligibleSubtotal) {
             claimCount++;
             return 1;
+        }
+    }
+
+    private static final class CheckoutVoucherRepository extends BillRepository {
+        private List<CustomerVoucherView> candidates = List.of();
+        private Map<Long, BillRepository.CheckoutProductData> productData = Map.of();
+        private Map<Long, List<Long>> voucherProductIds = Map.of();
+
+        private CheckoutVoucherRepository() {
+            super(null);
+        }
+
+        @Override
+        public List<CustomerVoucherView> findAvailableVouchers(
+                long customerId, List<Long> productDetailIds) {
+            return candidates;
+        }
+
+        @Override
+        public Map<Long, BillRepository.CheckoutProductData> findCheckoutProductData(
+                List<Long> productDetailIds) {
+            return productData;
+        }
+
+        @Override
+        public Map<Long, List<Long>> findVoucherProductIds(List<Long> voucherIds) {
+            return voucherProductIds;
         }
     }
 }

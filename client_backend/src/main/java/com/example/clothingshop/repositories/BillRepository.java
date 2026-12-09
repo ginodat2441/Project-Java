@@ -17,6 +17,8 @@ import java.util.Optional;
 
 @Repository
 public class BillRepository {
+    public record CheckoutProductData(long productId, BigDecimal price) {}
+
     public boolean hasPendingCustomerRequest(long billId) {
         return sql.scalar("SELECT COUNT(*) FROM BILL_CUSTOMER_REQUEST WHERE BILL_ID=:id AND STATUS='PENDING'",Map.of("id",billId),Long.class).orElse(0L)>0;
     }
@@ -55,6 +57,28 @@ public class BillRepository {
                 """, Map.of("id", productDetailId), Long.class);
     }
 
+    public Map<Long, CheckoutProductData> findCheckoutProductData(List<Long> productDetailIds) {
+        if (productDetailIds == null || productDetailIds.isEmpty()) return Map.of();
+        Map<Long, CheckoutProductData> products = new HashMap<>();
+        for (Map<String, Object> row : sql.maps("""
+                SELECT pd.ID PRODUCT_DETAIL_ID, pd.PRODUCT_ID, pd.PRICE
+                  FROM PRODUCT_DETAIL pd
+                  JOIN PRODUCT p ON p.ID = pd.PRODUCT_ID
+                 WHERE pd.ID IN (:productDetailIds)
+                   AND pd.DELETE_FLAG = 0 AND pd.STATUS = 1
+                   AND p.DELETE_FLAG = 0 AND p.STATUS = 1
+                   AND (p.CATEGORY_ID IS NULL OR p.CATEGORY_ID NOT IN
+                       (SELECT ID FROM CATEGORY START WITH STATUS = 0
+                        CONNECT BY NOCYCLE PRIOR ID = PARENT_ID))
+                """, Map.of("productDetailIds", productDetailIds.stream().distinct().toList()))) {
+            long productDetailId = ((Number) row.get("PRODUCT_DETAIL_ID")).longValue();
+            products.put(productDetailId, new CheckoutProductData(
+                    ((Number) row.get("PRODUCT_ID")).longValue(),
+                    (BigDecimal) row.get("PRICE")));
+        }
+        return products;
+    }
+
     public List<Long> findVoucherProductIds(String code) {
         Long id = sql.scalar("""
                 SELECT v.ID FROM VOUCHER v WHERE v.CODE = :code
@@ -66,7 +90,50 @@ public class BillRepository {
                 .toList();
     }
 
+    public Map<Long, List<Long>> findVoucherProductIds(List<Long> voucherIds) {
+        if (voucherIds == null || voucherIds.isEmpty()) return Map.of();
+        Map<Long, List<Long>> productIdsByVoucher = new HashMap<>();
+        for (Map<String, Object> row : sql.maps("""
+                SELECT VOUCHER_ID, PRODUCT_ID
+                  FROM VOUCHER_PRODUCT
+                 WHERE VOUCHER_ID IN (:voucherIds)
+                """, Map.of("voucherIds", voucherIds.stream().distinct().toList()))) {
+            long voucherId = ((Number) row.get("VOUCHER_ID")).longValue();
+            long productId = ((Number) row.get("PRODUCT_ID")).longValue();
+            productIdsByVoucher.computeIfAbsent(voucherId, ignored -> new java.util.ArrayList<>())
+                    .add(productId);
+        }
+        return productIdsByVoucher;
+    }
+
     public List<CustomerVoucherView> findAvailableVouchers(long customerId) {
+        return findAvailableVouchers(customerId, List.of());
+    }
+
+    public List<CustomerVoucherView> findAvailableVouchers(
+            long customerId, List<Long> productDetailIds) {
+        String productFilter = "";
+        Map<String, Object> parameters = new HashMap<>();
+        parameters.put("customerId", customerId);
+        if (productDetailIds != null && !productDetailIds.isEmpty()) {
+            productFilter = """
+                   AND (
+                       NOT EXISTS (
+                           SELECT 1
+                             FROM VOUCHER_PRODUCT vp
+                            WHERE vp.VOUCHER_ID = v.ID
+                       )
+                       OR EXISTS (
+                           SELECT 1
+                             FROM VOUCHER_PRODUCT vp
+                             JOIN PRODUCT_DETAIL pd ON pd.PRODUCT_ID = vp.PRODUCT_ID
+                            WHERE vp.VOUCHER_ID = v.ID
+                              AND pd.ID IN (:productDetailIds)
+                       )
+                   )
+                """;
+            parameters.put("productDetailIds", productDetailIds.stream().distinct().toList());
+        }
         return sql.list("""
                 SELECT v.ID, v.CODE, v.DISCOUNT_TYPE, v.DISCOUNT_VALUE, v.MIN_ORDER,
                        v.MAX_DISCOUNT, v.STARTS_AT, v.ENDS_AT
@@ -75,6 +142,7 @@ public class BillRepository {
                    AND v.STARTS_AT <= LOCALTIMESTAMP
                    AND (v.ENDS_AT IS NULL OR v.ENDS_AT > LOCALTIMESTAMP)
                    AND v.USED_COUNT < v.USAGE_LIMIT
+                """ + productFilter + """
                    AND EXISTS (
                        SELECT 1
                          FROM CUSTOMER c
@@ -91,7 +159,7 @@ public class BillRepository {
                                   AND b.STATUS NOT IN (4, 6)) >= v.MINIMUM_ORDERS)
                    )
                  ORDER BY v.STARTS_AT DESC, v.ID DESC
-                """, Map.of("customerId", customerId), CustomerVoucherView.class);
+                """, parameters, CustomerVoucherView.class);
     }
 
     public Optional<Map<String, Object>> findEligibleVoucher(

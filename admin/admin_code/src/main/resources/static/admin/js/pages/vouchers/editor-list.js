@@ -40,6 +40,10 @@ window.AdminPages.vouchers = {
     ]);
     const selectedIds = new Set(selectedProducts.map((p) => String(p.ID)));
     const allProducts = id ? selectedIds.size === 0 : false;
+    const allCustomers =
+      r.NEW_ACCOUNT_DAYS == null &&
+      Number(r.NO_PREVIOUS_ORDERS) !== 1 &&
+      r.MINIMUM_ORDERS == null;
     const noExpiry = Boolean(id && r.ENDS_AT == null);
     const choice = (name, title, description, checked) => `
       <label class="voucher-choice">
@@ -98,9 +102,15 @@ window.AdminPages.vouchers = {
 
         <section class="voucher-section">
           <div class="voucher-section-heading">
-            <div><h3>Đối tượng khách hàng</h3><p>Có thể kết hợp nhiều điều kiện; khách cần thỏa tất cả điều kiện đã chọn.</p></div>
+            <div><h3>Đối tượng khách hàng</h3><p>Chọn tất cả khách hàng hoặc kết hợp nhiều điều kiện bên dưới.</p></div>
             <span class="voucher-section-number">03</span>
           </div>
+          ${choice(
+            "allCustomers",
+            "Áp dụng cho tất cả khách hàng",
+            "Không giới hạn voucher theo nhóm khách hàng.",
+            allCustomers,
+          )}
           <div class="voucher-audience-grid">
             <div class="voucher-audience-card">
               ${choice(
@@ -156,11 +166,13 @@ window.AdminPages.vouchers = {
       (d) => {
         const all = $("#editor [name=allProducts]").checked;
         const noExpiryEnabled = $("#editor [name=noExpiry]").checked;
+        const allCustomersEnabled = $("#editor [name=allCustomers]").checked;
         const recentEnabled = $("#editor [name=recentAccounts]").checked;
         const noOrdersEnabled = $("#editor [name=noPreviousOrders]").checked;
         const minimumOrdersEnabled = $("#editor [name=minimumOrdersEnabled]").checked;
-        const days = recentEnabled ? Number(d.newAccountDays) : null;
-        const minimumOrders = minimumOrdersEnabled ? Number(d.minimumOrders) : null;
+        const days = !allCustomersEnabled && recentEnabled ? Number(d.newAccountDays) : null;
+        const minimumOrders =
+          !allCustomersEnabled && minimumOrdersEnabled ? Number(d.minimumOrders) : null;
         if (recentEnabled && (!Number.isInteger(days) || days < 1 || days > 36500))
           throw Error("Số ngày tạo tài khoản phải từ 1 đến 36500.");
         if (minimumOrdersEnabled && (!Number.isInteger(minimumOrders) || minimumOrders < 1))
@@ -182,7 +194,7 @@ window.AdminPages.vouchers = {
           productIds,
           noExpiry: noExpiryEnabled,
           newAccountDays: days,
-          noPreviousOrders: noOrdersEnabled,
+          noPreviousOrders: !allCustomersEnabled && noOrdersEnabled,
           minimumOrders,
         });
       },
@@ -203,19 +215,29 @@ window.AdminPages.vouchers = {
     };
     noExpiryToggle.onchange = syncExpiry;
     syncExpiry();
+    const allCustomersToggle = $("#editor [name=allCustomers]");
     const targetControls = [
       ["recentAccounts", "newAccountDays"],
+      ["noPreviousOrders", null],
       ["minimumOrdersEnabled", "minimumOrders"],
     ];
+    const syncAudience = () => {
+      const allCustomersEnabled = allCustomersToggle.checked;
+      for (const [toggleName, fieldName] of targetControls) {
+        const toggle = $("#editor [name=" + toggleName + "]");
+        const field = fieldName ? $("#editor [name=" + fieldName + "]") : null;
+        if (allCustomersEnabled) toggle.checked = false;
+        toggle.disabled = allCustomersEnabled;
+        if (field) {
+          field.disabled = allCustomersEnabled || !toggle.checked;
+          field.required = !allCustomersEnabled && toggle.checked;
+        }
+      }
+    };
+    allCustomersToggle.onchange = syncAudience;
     for (const [toggleName, fieldName] of targetControls) {
-      const toggle = $("#editor [name=" + toggleName + "]"),
-        field = $("#editor [name=" + fieldName + "]");
-      const syncTarget = () => {
-        field.disabled = !toggle.checked;
-        field.required = toggle.checked;
-      };
-      toggle.onchange = syncTarget;
-      syncTarget();
+      $("#editor [name=" + toggleName + "]").onchange = syncAudience;
     }
+    syncAudience();
   },
 };
