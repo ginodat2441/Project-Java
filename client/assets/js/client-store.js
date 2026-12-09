@@ -1347,7 +1347,12 @@
     });
     const [addresses, availableVouchers] = await Promise.all([
       api('/api/addresses'),
-      api('/api/vouchers'),
+      api('/api/vouchers/checkout', 'POST', {
+        items: checkoutItems.map((item) => ({
+          productDetailId: item.productDetailId,
+          quantity: item.quantity,
+        })),
+      }),
     ]);
     const addressOptions = addresses
       .map(

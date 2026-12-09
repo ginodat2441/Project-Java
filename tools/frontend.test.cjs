@@ -114,6 +114,30 @@ test('Inventory UI saves a draft then requires explicit confirmation before post
  d.querySelector('[data-action=detail]').click();await waitFor(()=>d.querySelector('[data-action=approve-document]'));d.querySelector('[data-action=approve-document]').click();assert.equal(posted,0);d.querySelector('#confirm-document-action').click();await waitFor(()=>posted===1);await waitFor(()=>d.querySelector('#dialog').open&&!d.querySelector('[data-action=approve-document]'));assert.match(d.querySelector('#fields').textContent,/Đã xác nhận/);dom.window.close();
 });
 
+test('Voucher editor defaults to all customers and clears audience restrictions when selected',async()=>{
+ const dom=new JSDOM('<body></body>',{url:'http://localhost/admin',runScripts:'outside-only'}),w=dom.window,d=w.document;let submitted;
+ w.$=selector=>d.querySelector(selector);w.esc=value=>String(value??'');w.button=()=>'';w.table=()=>'';w.money=String;w.date=String;w.active=String;
+ w.statusOptions=[{ID:1,NAME:'Hoạt động'}];
+ w.input=(name,label,value='',type='text',required=true,extra='')=>`<label>${label}<input name="${name}" type="${type}" value="${value??''}" ${required?'required':''} ${extra}></label>`;
+ w.select=(name,label,rows,value)=>`<label>${label}<select name="${name}"><option value="${value??''}">${value??''}</option></select></label>`;
+ w.api=async(url,method,data)=>{
+  if(url==='/api/admin/vouchers/products'||url==='/api/admin/vouchers/42/products')return [];
+  if(method==='PUT'){submitted=data;return null;}
+  throw Error('Unexpected '+url);
+ };
+ w.modal=(_title,html,save)=>{d.body.innerHTML=`<form id="editor">${html}<footer><button type="submit"></button></footer></form>`;w.saveVoucher=save;};
+ w.vouchers=[{ID:42,CODE:'ALL',STARTS_AT:'2026-01-01T00:00:00',ENDS_AT:'2027-01-01T00:00:00',STATUS:1}];
+ w.eval(fs.readFileSync(path.join(root,'admin/admin_code/src/main/resources/static/admin/js/pages/vouchers/editor-list.js'),'utf8'));
+ await w.AdminPages.vouchers.action('edit',42);
+ const allCustomers=d.querySelector('[name=allCustomers]'),recent=d.querySelector('[name=recentAccounts]'),days=d.querySelector('[name=newAccountDays]');
+ assert.equal(allCustomers.checked,true);assert.equal(recent.checked,false);assert.equal(recent.disabled,true);assert.equal(days.disabled,true);
+ allCustomers.checked=false;allCustomers.dispatchEvent(new w.Event('change'));assert.equal(recent.disabled,false);
+ recent.checked=true;recent.dispatchEvent(new w.Event('change'));assert.equal(days.disabled,false);assert.equal(days.required,true);
+ allCustomers.checked=true;allCustomers.dispatchEvent(new w.Event('change'));assert.equal(recent.checked,false);assert.equal(recent.disabled,true);
+ await w.saveVoucher({code:'ALL',type:'FIXED',value:'1000',minOrder:'0',maxDiscount:'1000',usageLimit:'10',startsAt:'2026-01-01T00:00',endsAt:'2027-01-01T00:00',status:'1'});
+ assert.equal(submitted.newAccountDays,null);assert.equal(submitted.noPreviousOrders,false);assert.equal(submitted.minimumOrders,null);dom.window.close();
+});
+
 test('Reset page consumes fragment token without displaying it and clears password after success',async()=>{
  const dom=new JSDOM(fs.readFileSync(path.join(staticRoot,'reset-password.html'),'utf8'),{url:'http://localhost/reset-password#token=one-use-test-token',runScripts:'outside-only'}),w=dom.window,d=w.document;let request;
  w.fetch=async(url,options={})=>{if(url==='/api/csrf')return response({token:'csrf',headerName:'X-XSRF-TOKEN'});request=JSON.parse(options.body);return response({message:'Đổi mật khẩu thành công'});};
